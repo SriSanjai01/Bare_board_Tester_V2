@@ -29,7 +29,7 @@ def bought(name, p, color, group): add_part(name, p, color=color, alpha=1, role=
 crank_r, crank_f, rear, front = P.crank(1.5), P.crank(2.0), P.rear_follower(), P.front_follower()
 head, cap, slider, pod, bridge = P.head(), P.cap(), P.slider(), P.pod(), P.bridge()
 SMALL = BOARD < B_MID; OFF = OFF_S if SMALL else OFF_L
-qa, qb, jaw, rack, plate, seam = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate(), P.seam_key().translate((0, 0, KEY_Z0 + .2))
+qa, qb, jaw, rack, plate = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate()
 brg, ebrg, mg995, mg90s = Q.bearing(), Q.bearing(EB_D, EB_H, EB_B), Q.mg995(), Q.mg90s()
 shift = BOARD / math.sqrt(2) + OPEN + OFF - CL_U
 pinion = P.clamp_pinion(shift)
@@ -47,8 +47,6 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
     spot = lambda q, z: (q[0], -q[1], z)                  # same for a point (screws are built in place)
     # base and clamp
     printed(f"{side} base quarter with slot", t(qa), GREY, "Base"); printed(f"{side} base quarter plain", t(qb), GREY, "Base")
-    for i, s in enumerate(P.SEAM):
-        printed(f"{side} seam key {2 * i + 1}", t(seam.translate((0, -s, 0))), ORANGE, "Base"); printed(f"{side} seam key {2 * i + 2}", t(seam.rotate(*Z, 90).translate((-s, 0, 0))), ORANGE, "Base")
     c = BOARD / 2 + OPEN / math.sqrt(2); gc = f"{side} clamp"
     printed(f"{side} {'small' if SMALL else 'large'} jaw", t(jaw.translate((-c, -c, 0))), GREEN, gc)
     printed(f"{side} clamp rack", t(P.to_diag(rack.translate((shift + CL_U, 0, 0)))), ORANGE, gc)

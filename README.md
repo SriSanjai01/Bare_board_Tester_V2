@@ -14,15 +14,14 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 
 ## 1. Print
 
-29 files, 80 pieces, about 1.6 to 2.5 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
+28 files, 68 pieces, about 1.6 to 2.4 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
 
-**Print one each of these first to test the fit:** `motor_staple`, `pin_staple`, `seam_key`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
+**Print one each of these first to test the fit:** `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
 | File | Pieces | Size (mm) | Note |
 |---|---|---|---|
 | [`base_quarter_with_slot`](3D_Print_STL/base_quarter_with_slot_x2.stl) | 2 | 150 x 150 x 76 | already upside down |
-| [`base_quarter_plain`](3D_Print_STL/base_quarter_plain_x2.stl) | 2 | 150 x 150 x 76 |  |
-| [`seam_key`](3D_Print_STL/seam_key_x12.stl) | 12 | 16 x 14 x 26 |  |
+| [`base_quarter_plain`](3D_Print_STL/base_quarter_plain_x2.stl) | 2 | 158 x 158 x 76 |  |
 | [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 72 |  |
 | [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 72 |  |
 | [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 59 x 79 x 28 |  |
@@ -80,7 +79,7 @@ Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put 
 
 ## 4. Assemble
 
-The order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
+The four base quarters join with puzzle tabs: put both plain quarters on the table, then lower the two slot quarters onto them. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
 
 | Motor held by staples | ESP32 holder |
 |---|---|

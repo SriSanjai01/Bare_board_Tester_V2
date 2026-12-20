@@ -90,30 +90,36 @@ def lift_pinion(down=0.0):
 DIAG = 225.0
 def to_diag(p): return p.rotate((0, 0, 0), (0, 0, 1), DIAG)
 def uv(u, v): return polar(math.hypot(u, v), DIAG + math.degrees(math.atan2(v, u)))
-POD_Y = (SHY - 23, SHY + 45); POD_DT = (SHY - 11, SHY + 33); SEAM = (22.0, 85.0, 139.0)
+POD_Y = (SHY - 23, SHY + 45); POD_DT = (SHY - 11, SHY + 33); SEAM = (22.0, 85.0, 137.5)
 PL_Z = CL_SERVO_TOP - (M_CASE - M_EAR - M_EAR_T)       # underside of the clamp servo plate = servo ears
 PL_V0, PL_V1, PL_PIN = 14.0, 46.0, 40.0
 def plate_outline(gap=0.0):
     e, zm = PLATE_U + gap, PL_Z + PLATE_H / 2
     return [(-e, PL_Z - gap), (e, PL_Z - gap), (e + PLATE_V, zm), (e, PL_Z + PLATE_H + gap), (-e, PL_Z + PLATE_H + gap), (-e - PLATE_V, zm)]
-def seam_outline(gap=0.0):
-    """Bow-tie key, the seam is x = 0."""
-    n, w, d = KEY_N / 2 + gap, KEY_W2 / 2 + gap, KEY_D + gap
-    return [(-d, -w), (0, -n), (d, -w), (d, w), (0, n), (-d, w)]
-def seam_key(): return WP("XY").polyline(seam_outline()).close().extrude(DECK_Z - DECK_T - .3 - KEY_Z0)
+def seam_tab(c, along_x, gap=0.0):
+    """Puzzle tab on the edge of a quarter at distance c from the centre (gap = 0), or its pocket in the next quarter.
+    The tab is a vertical dovetail below the deck. Its top slopes 45 degrees, so it prints without supports, and stops the pocket."""
+    g, zt = .1, DECK_Z - DECK_T + (GAP if gap else 0); z0 = KEY_Z0 - (1 if gap else 0)
+    s = 1 if not gap else -1                                # tab points out of its own quarter, pocket into it
+    t = WP("XY", origin=(0, 0, z0)).polyline([(x, y - c) for x, y in dove(KEY_N, KEY_W2, KEY_D, gap, over=.2 if not gap else .3)]).close().extrude(zt - z0)
+    t = t.cut(WP("XZ", origin=(0, -c + 20, 0)).polyline([(0, zt), (12, zt - 12), (12, zt + 1), (0, zt + 1)]).close().extrude(40))
+    if s < 0: t = t.mirror("YZ")
+    return t if along_x else t.mirror(cq.Vector(1, -1, 0).toTuple(), (0, 0, 0))
 def quarter(clamp):
     """Front left quarter (x < 0, y < 0) with the clamp slot, or the back left one (y > 0) without it."""
     H = HALF; g = .1; inside = box(-H, -g, -H, -g, 0, DECK_Z)
     q = box(-H, -g, -H, -g, DECK_Z - DECK_T, DECK_Z)
     q = q.union(box(-H, -H + WALL, -H, -g, 0, DECK_Z)).union(box(-H, -g, -H, -H + WALL, 0, DECK_Z))
     q = q.union(box(-FLANGE, -g, -H, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z)).union(box(-H, -g, -FLANGE, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z))
-    for c in SEAM:                                        # blocks for the bow-tie keys
-        q = q.union(box(-13, -g, -c - 12, -c + 12, KEY_Z0, DECK_Z - 1).intersect(inside)).union(box(-c - 12, -c + 12, -13, -g, KEY_Z0, DECK_Z - 1).intersect(inside))
+    d, w = (13, 10.5) if clamp else (FLANGE, 9)             # deep blocks around the pockets, thin ones behind the tabs
+    for c in SEAM:
+        q = q.union(box(-d, -g, -c - w, -c + w, KEY_Z0, DECK_Z - 1).intersect(inside)).union(box(-c - w, -c + w, -d, -g, KEY_Z0, DECK_Z - 1).intersect(inside))
+        if not clamp: q = q.union(seam_tab(c, True)).union(seam_tab(c, False))
     q = q.union(box(-H, -H + DT_D + 5, -POD_Y[1], -POD_Y[0], 8, DECK_Z))                                        # thick wall behind the grooves
     if clamp: q = q.union(box(ESP_X - 30, ESP_X + 30, -H, -H + ED_D + 5, 8, DECK_Z))                             # the same for the ESP32 tray
-    else: q = q.union(box(-NP_X - NP_S - 10, -NP_X + NP_S + 10, -H, -H + ED_D + 5, 8, DECK_Z))                  # and for the name plate
-    tools = [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(x, y - c) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
-    tools += [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(y - c, x) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
+    else:
+        for e in (-1, 1): q = q.union(box(-NP_X + e * NP_S - 11, -NP_X + e * NP_S + 11, -H, -H + ED_D + 5, 8, DECK_Z))    # and for the name plate
+    tools = [seam_tab(c, e, KEY_GAP) for c in SEAM for e in (True, False)] if clamp else []
     tools += [WP("XY", origin=(0, 0, DT_Z)).polyline([(-H + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
     tools += [WP("YZ", origin=(-H - 5, -14, 45)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
     tools += [WP("XZ", origin=(-50, -H + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20)]  # cable exit

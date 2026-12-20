@@ -10,7 +10,7 @@ BASE = 300.0; HALF = BASE / 2; DECK_T = 6.0; WALL = 5.0; DECK_Z = 76.0; FLANGE =
 # groove joints: dovetails for fixed parts, printed lock pins, no nuts
 DT_N, DT_W, DT_D = 12.0, 18.0, 6.0                    # drive bracket on the base: neck, width, depth
 DT_Z = 20.0                                          # bottom stop of that groove
-KEY_N, KEY_W2, KEY_D, KEY_GAP, KEY_Z0 = 8.0, 14.0, 8.0, 0.1, 44.0   # bow-tie seam keys, tap-in fit
+KEY_N, KEY_W2, KEY_D, KEY_GAP, KEY_Z0 = 8.0, 14.0, 8.0, 0.15, 44.0   # puzzle tabs between the base quarters
 HT_N, HT_W, HT_D = 5.0, 9.0, 3.0                      # probe head on the follower
 LOCK_D, LOCK_HOLE = 5.0, 5.2                         # printed lock pins
 # board

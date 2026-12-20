@@ -13,7 +13,7 @@
 - Joints: base quarters with 6 bow-tie keys per side tapped in from below (0.1 mm gap). Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, jaws and probe heads slide in and are held by printed lock pins.
 ## Print
 - Base quarters and drive brackets upside down, shoulder bridges on their side, wrist caps upside down, sliders standing with a brim, the rest as modelled. Short bridges inside pockets print without support on most printers.
-- First print one slider, head frame, lift pinion, seam key and lock pin and test the fit. Too tight: raise FIT, GAP or KEY_GAP in parts/params.py.
+- First print one slider, head frame, lift pinion and lock pin and test the fit. Too tight: raise FIT, GAP or KEY_GAP in parts/params.py.
 ## Bought parts
 | Part | Count |
 |---|---|
@@ -24,7 +24,7 @@
 | M5x40 + nut (wrists) | 2 |
 | Receptacle R75-2W + P75 spring probe (assumed type) | 2 |
 ## Assembly order
-1. Base quarters together upside down, seam keys in. 2. Clamp racks from below into the slots, jaws slide onto the key from the board side, jaw pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last.
+1. Both plain quarters on the table, then lower the two slot quarters onto their puzzle tabs. 2. Clamp racks from below into the slots, jaws slide onto the key from the board side, jaw pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last.
 ## Datasheet sizes (looked up 2026-12-20)
 | Part | Size used (mm) | Source |
 |---|---|---|
