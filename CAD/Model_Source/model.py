@@ -1,0 +1,97 @@
+"""Auto-clamp dual flying-probe tester, 300 mm base, all parts 3D printed."""
+import math
+import cadquery as cq
+from soma import add_part, param
+from soma.fasteners import Screw, Nut
+from parts.params import *
+from parts import printed as P, bought as Q
+from parts.arm import solve
+
+# What drives the size: the 300 mm base and the 60 to 160 mm square board. These values only move parts.
+BOARD = param(150.0, "Board side", min=B_MIN, max=B_MAX, step=1, unit="mm", group="Clamp")
+OPEN = param(0.0, "Clamp opening", min=0, max=OPEN_MAX, step=0.5, unit="mm", group="Clamp")
+LX = param(-30.0, "Left probe X", min=-REACH, max=REACH, step=1, unit="mm", group="Left probe")
+LY = param(0.0, "Left probe Y", min=-REACH, max=REACH, step=1, unit="mm", group="Left probe")
+LD = param(0.0, "Left probe down", min=0, max=LIFT, step=1, unit="mm", group="Left probe")
+RX = param(30.0, "Right probe X", min=-REACH, max=REACH, step=1, unit="mm", group="Right probe")
+RY = param(0.0, "Right probe Y", min=-REACH, max=REACH, step=1, unit="mm", group="Right probe")
+RD = param(0.0, "Right probe down", min=0, max=LIFT, step=1, unit="mm", group="Right probe")
+
+BLUE, ORANGE, GREEN, GREY = (.16, .34, .55), (.93, .52, .13), (.20, .60, .45), (.78, .80, .83)
+DARK, METAL, GOLD = (.12, .13, .15), (.72, .75, .78), (.86, .66, .22)
+Z = ((0, 0, 0), (0, 0, 1))
+def put(p, angle=0, at=(0, 0, 0)): return p.rotate(*Z, angle).translate((*at[:2], at[2] if len(at) > 2 else 0))
+def printed(name, p, color, group):
+    s = p.val(); assert s.isValid() and len(p.solids().vals()) == 1, f"{name}: {len(p.solids().vals())} solids, valid {s.isValid()}"
+    add_part(name, p, color=color, group=group)
+def bought(name, p, color, group): add_part(name, p, color=color, alpha=1, role="reference", group=group)
+
+crank_r, crank_f, rear, front = P.crank(1.5), P.crank(2.0), P.rear_follower(), P.front_follower()
+head, cap, slider, pod, bridge = P.head(), P.cap(), P.slider(), P.pod(), P.bridge()
+SMALL = BOARD < B_MID; OFF = OFF_S if SMALL else OFF_L
+qa, qb, jaw, rack, plate, seam = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate(), P.seam_key().translate((0, 0, KEY_Z0 + .2))
+brg, ebrg, mg995, mg90s = Q.bearing(), Q.bearing(EB_D, EB_H, EB_B), Q.mg995(), Q.mg90s()
+shift = BOARD / math.sqrt(2) + OPEN + OFF - CL_U
+pinion = P.clamp_pinion(shift)
+
+if LX + LY > 0 or RX + RY < 0:
+    raise ValueError("Left probe: bottom left half (X + Y at most 0). Right probe: top right half (X + Y at least 0)")
+TIPS, LINE = math.hypot(LX - RX, LY - RY), min(-(LX + LY), RX + RY) / math.sqrt(2)
+if TIPS < TIP_GAP or (LINE < LINE_GAP and TIPS < FAR):
+    raise ValueError(f"The heads could touch: keep the probes {TIP_GAP:g} mm apart and {LINE_GAP:g} mm away from the diagonal")
+
+for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY, RD)):
+    k = solve(x, -y); g = f"{side} arm"; A, B = (-SHX, SHY), (-SHX, -SHY); E, F, M, tip = k["E"], k["F"], k["M"], (x, -y)
+    t = lambda p: p.rotate(*Z, turn)                      # left half of the machine -> this side
+    arm = lambda p, a=0, at=(0, 0): t(put(p, a, at).mirror("XZ"))   # arm design frame -> machine
+    spot = lambda q, z: (q[0], -q[1], z)                  # same for a point (screws are built in place)
+    # base and clamp
+    printed(f"{side} base quarter with slot", t(qa), GREY, "Base"); printed(f"{side} base quarter plain", t(qb), GREY, "Base")
+    for i, s in enumerate(P.SEAM):
+        printed(f"{side} seam key {2 * i + 1}", t(seam.translate((0, -s, 0))), ORANGE, "Base"); printed(f"{side} seam key {2 * i + 2}", t(seam.rotate(*Z, 90).translate((-s, 0, 0))), ORANGE, "Base")
+    c = BOARD / 2 + OPEN / math.sqrt(2); gc = f"{side} clamp"
+    printed(f"{side} {'small' if SMALL else 'large'} jaw", t(jaw.translate((-c, -c, 0))), GREEN, gc)
+    printed(f"{side} clamp rack", t(P.to_diag(rack.translate((shift + CL_U, 0, 0)))), ORANGE, gc)
+    q = P.uv(shift + CL_U + P.KEY_PIN, 0); printed(f"{side} jaw pin", t(P.lock_pin(7).rotate((0, 0, 0), (1, 0, 0), 180).translate((*q, SEAT_Z - .4 + 3))), GREY, gc)
+    printed(f"{side} clamp plate pin", t(P.to_diag(P.lock_pin(14).rotate((0, 0, 0), (0, 1, 0), 90).translate((CL_U - PLATE_U - 11, P.PL_PIN, P.PL_Z + PLATE_H / 2)))), GREY, gc)
+    printed(f"{side} clamp pinion", t(P.to_diag(pinion)), ORANGE, gc)
+    printed(f"{side} clamp servo plate", t(P.to_diag(plate)), BLUE, gc)
+    bought(f"{side} clamp horn", t(P.to_diag(Q.small_horn(M_CL_ARM).rotate(*Z, math.degrees(shift / CL_R)).translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), METAL, gc)
+    bought(f"{side} clamp MG90S", t(P.to_diag(mg90s.translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), DARK, gc)
+    # corner drives: the steering arm carries the head, the second arm joins it at the wrist
+    for n, s, cr, o, a, e in (("steering", 1, crank_r, A, k["rc"], E), ("second", -1, crank_f, B, k["fc"], F)):
+        m = (lambda p: p) if s == 1 else (lambda p: p.mirror("XZ")); gd = f"{side} {n} drive"
+        printed(f"{side} {n} drive bracket", arm(m(pod)), BLUE, gd); printed(f"{side} {n} shoulder bridge", arm(m(bridge)), BLUE, gd)
+        printed(f"{side} {n} bridge pin", arm(m(P.lock_pin(15).rotate((0, 0, 0), (0, 1, 0), 90).translate((P.COL_X - 14 - 3, SHY, SHELF_Z - P.TEN / 2)))), GREY, gd)
+        for i, (y, turned) in enumerate(zip(P.STAPLE_Y, (0, 180))):
+            printed(f"{side} {n} motor staple {i + 1}", arm(m(P.staple().rotate(*Z, turned).translate((-SHX, y, 0)))), GREEN, gd)
+            printed(f"{side} {n} staple pin {i + 1}", arm(m(P.staple_pin().rotate((0, 0, 0), (0, 1, 0), -90).translate((-SHX + ST_IN + ST_LEG + 3.2, y, P.ST_Z)))), GREY, gd)
+        bought(f"{side} {n} MG995", arm(m(mg995)), DARK, gd); bought(f"{side} {n} horn", arm(Q.horn(), a, o), METAL, gd)
+        bought(f"{side} {n} shoulder bearing", arm(ebrg, 0, (*o, TOP_BRG)), METAL, gd)
+        printed(f"{side} {n} crank", arm(cr, a, o), ORANGE, g)
+        add_part(f"{side} {n} elbow screw", t(Screw("ISO 4762", "M8x45", at=spot(e, Z0 + 8.2), direction="+Z")), group=g)
+        z, h = (BEAM_Z, BEAM_H) if s == 1 else (BEAM_Z + .5, BEAM_H - 1)
+        for i, zz in enumerate((z, z + h - EB_H)): bought(f"{side} {n} elbow bearing {i + 1}", arm(ebrg, 0, (*e, zz)), METAL, g)
+        add_part(f"{side} {n} elbow nut", t(Nut("ISO 4032", "M8", at=spot(e, z + h), direction="-Z")), group=g)
+    printed(f"{side} steering follower", arm(rear, k["rf"], E), ORANGE, g); printed(f"{side} second follower", arm(front, k["ff"], F), ORANGE, g)
+    for i, zz in enumerate((BEAM_Z + .5, BEAM_Z + BEAM_H - .5 - BRG_H)): bought(f"{side} wrist bearing {i + 1}", arm(brg, 0, (*M, zz)), METAL, g)
+    # probe head
+    gh = f"{side} head"; hp = lambda p, dz=0: arm(p, k["nose"], (*tip, dz)); no = math.radians(k["nose"])
+    inhead = lambda q: (tip[0] + q[0] * math.cos(no) - q[1] * math.sin(no), tip[1] + q[0] * math.sin(no) + q[1] * math.cos(no))
+    printed(f"{side} head frame", hp(head), BLUE, gh); printed(f"{side} wrist cap", hp(cap), BLUE, gh)
+    printed(f"{side} slider", hp(slider, -down), GREEN, gh); printed(f"{side} lift pinion", hp(P.lift_pinion(down)), ORANGE, gh)
+    bought(f"{side} lift horn", hp(Q.lift_horn(down)), METAL, gh)
+    bought(f"{side} lift MG90S", hp(Q.lift_servo()), DARK, gh); bought(f"{side} spring probe", hp(Q.probe(), -down), GOLD, gh)
+    printed(f"{side} head pin", hp(P.lock_pin(33).rotate((0, 0, 0), (1, 0, 0), 180).translate((-NOSE - P.TAIL_PIN, 0, CAP_Z + CAP_T + 3))), GREY, gh)
+    sc = [("wrist", "M5x40", "M5", P.W)]
+    for n, size, nut, q in sc:
+        add_part(f"{side} {n} screw", t(Screw("ISO 4762", size, at=spot(inhead(q), CAP_Z + CAP_T))), group=gh)
+        add_part(f"{side} {n} nut", t(Nut("ISO 4032", nut, at=spot(inhead(q), HEAD_Z), direction="+Z")), group=gh)
+# controller on the front wall
+printed("ESP32 tray", P.to_wall(P.esp_tray()), BLUE, "Controller"); printed("ESP32 clip", P.to_wall(P.esp_clip()), GREEN, "Controller")
+printed("ESP32 clip pin", P.to_wall(P.lock_pin(14).rotate((0, 0, 0), (0, 1, 0), -90).translate((P.ESP_E + 4 + 3, *P.ESP_PIN))), GREY, "Controller")
+bought("ESP32 DevKit V1", P.to_wall(Q.esp32()), DARK, "Controller")
+# the board, coloured by the probe that tests each half
+b = BOARD / 2
+for name, pts, col in (("Board half of the left probe", [(-b, -b), (b, -b), (-b, b)], (.05, .42, .25)), ("Board half of the right probe", [(b, b), (-b, b), (b, -b)], (.10, .55, .62))):
+    add_part(name, cq.Workplane("XY", origin=(0, 0, SEAT_Z)).polyline(pts).close().extrude(BOARD_T), color=col, alpha=1, role="reference", group="Board")

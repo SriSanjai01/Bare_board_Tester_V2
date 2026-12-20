@@ -1,0 +1,136 @@
+# Bare Board Tester V2
+
+A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for square bare boards from **60 to 160 mm**.
+Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
+
+> **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
+
+![V2 model](Images/preview.png)
+
+- The board is split along its diagonal. One probe tests each half.
+- The clamp centres the board. Two jaw sets: 60 to 99 mm and 100 to 160 mm.
+- The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
+- The web page reads the KiCad file. The ESP32 loops over all pads and finds opens and shorts.
+
+## 1. Print
+
+28 files, 79 pieces, about 1.6 to 2.5 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
+
+**Print one each of these first to test the fit:** `motor_staple`, `pin_staple`, `seam_key`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
+
+| File | Pieces | Size (mm) | Note |
+|---|---|---|---|
+| [`base_quarter_with_slot`](3D_Print_STL/base_quarter_with_slot_x2.stl) | 2 | 150 x 150 x 76 | already upside down |
+| [`base_quarter_plain`](3D_Print_STL/base_quarter_plain_x2.stl) | 2 | 150 x 150 x 76 |  |
+| [`seam_key`](3D_Print_STL/seam_key_x12.stl) | 12 | 16 x 14 x 26 |  |
+| [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 72 |  |
+| [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 72 |  |
+| [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 59 x 79 x 28 |  |
+| [`steering_crank`](3D_Print_STL/steering_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
+| [`second_crank`](3D_Print_STL/second_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
+| [`steering_follower`](3D_Print_STL/steering_follower_x2.stl) | 2 | 140 x 140 x 22 |  |
+| [`second_follower`](3D_Print_STL/second_follower_x2.stl) | 2 | 164 x 164 x 21 |  |
+| [`head_frame`](3D_Print_STL/head_frame_x2.stl) | 2 | 108 x 27 x 46 |  |
+| [`wrist_cap`](3D_Print_STL/wrist_cap_x2.stl) | 2 | 71 x 20 x 8 |  |
+| [`slider`](3D_Print_STL/slider_x2.stl) | 2 | 18 x 14 x 63 | standing, use a brim |
+| [`lift_pinion`](3D_Print_STL/lift_pinion_x2.stl) | 2 | 18 x 18 x 11 |  |
+| [`clamp_rack`](3D_Print_STL/clamp_rack_x2.stl) | 2 | 61 x 16 x 19 |  |
+| [`clamp_pinion`](3D_Print_STL/clamp_pinion_x2.stl) | 2 | 42 x 42 x 6 |  |
+| [`clamp_servo_plate`](3D_Print_STL/clamp_servo_plate_x2.stl) | 2 | 54 x 32 x 6 |  |
+| [`large_jaw_100-160mm`](3D_Print_STL/large_jaw_100-160mm_x2.stl) | 2 | 109 x 109 x 11 |  |
+| [`small_jaw_60-100mm`](3D_Print_STL/small_jaw_60-100mm_x2.stl) | 2 | 98 x 98 x 11 |  |
+| [`pin_jaw`](3D_Print_STL/pin_jaw_x2.stl) | 2 | 8 x 8 x 10 |  |
+| [`pin_clamp_plate`](3D_Print_STL/pin_clamp_plate_x2.stl) | 2 | 8 x 8 x 17 |  |
+| [`motor_staple`](3D_Print_STL/motor_staple_x8.stl) | 8 | 30 x 18 x 8 |  |
+| [`pin_staple`](3D_Print_STL/pin_staple_x8.stl) | 8 | 6 x 7 x 33 | standing, use a brim |
+| [`pin_bridge`](3D_Print_STL/pin_bridge_x4.stl) | 4 | 8 x 8 x 18 |  |
+| [`esp32_tray`](3D_Print_STL/esp32_tray_x1.stl) | 1 | 60 x 24 x 32 |  |
+| [`esp32_clip`](3D_Print_STL/esp32_clip_x1.stl) | 1 | 60 x 16 x 9 |  |
+| [`pin_esp32`](3D_Print_STL/pin_esp32_x1.stl) | 1 | 8 x 8 x 17 |  |
+| [`pin_head`](3D_Print_STL/pin_head_x2.stl) | 2 | 8 x 8 x 36 | standing, use a brim |
+
+## 2. Buy
+
+| Part | Count |
+|---|---|
+| MG995 servo with horn | 4 |
+| MG90S servo with horn | 4 |
+| Bearing 608ZZ (8 x 22 x 7) | 12 |
+| Bearing 625ZZ (5 x 16 x 5) | 4 |
+| Bolt M8 x 45 with nut | 4 |
+| Bolt M5 x 40 with nut | 2 |
+| P75 spring probe with R75 holder | 2 |
+| ESP32 DevKit V1, 30 pins | 1 |
+| 5 V supply for the motors, about 10 A (estimate) | 1 |
+| Capacitor 1000 uF, 10 V or more | 1 |
+| Resistor 1 kohm | 2 |
+
+## 3. Wire
+
+| Part | Pin |
+|---|---|
+| Left arm: front motor, back motor | GPIO16, GPIO17 |
+| Right arm: back motor, front motor | GPIO18, GPIO19 |
+| Probe up/down: left, right | GPIO21, GPIO22 |
+| Clamp motor: front left, back right | GPIO25, GPIO26 |
+| Probe wires, each through 1 kohm: left, right | GPIO32, GPIO33 |
+
+Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.
+
+## 4. Assemble
+
+The order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
+
+| Motor held by staples | ESP32 holder |
+|---|---|
+| ![Motor staples](Images/preview_motor_staples.png) | ![ESP32 holder](Images/preview_esp32_holder.png) |
+
+## 5. Upload the code
+
+Open [`Firmware/v2_tester/v2_tester.ino`](Firmware/v2_tester/v2_tester.ino) in the Arduino IDE. Keep all files of that folder together. You need the **esp32** board package and the **ArduinoJson** library (version 7).
+
+```
+UPLOAD
+1. Open v2_tester\v2_tester.ino in the Arduino IDE.
+2. Tools > Board > esp32 > DOIT ESP32 DEVKIT V1. Choose the port.
+3. Upload. If it waits at "Connecting...", hold the BOOT button on the board.
+4. Open the Serial Monitor at 115200 and press EN on the board. It shows the Wi-Fi password.
+5. Join the Wi-Fi "V2-Tester" with that password. Open http://192.168.4.1
+   There is no internet on this Wi-Fi. That is normal.
+
+FIRST SET-UP (the page leads you through it)
+1. Fit the parts: centre one motor at a time, then push its part on.
+2. Clamp: choose the board size, Open, then hold Close until both jaws touch.
+3. Probe heights: save Up and Down for both probes.
+4. Arms: by hand, put each tip above its cross 1. Then switch on.
+5. Calibrate: 5 crosses for each arm, with the printed cross sheet.
+6. Choose the KiCad file of the board (.kicad_pcb) and start the test.
+The set-up stays saved when the power is off.
+
+EVERY TIME YOU SWITCH ON
+Put the arms above cross 1 by hand first. The motors jump to that place at full speed.
+
+SAFETY
+Motors off cuts the signal to all motors. Stop raises the probes and stops.
+Keep the motor supply switch in reach. Keep fingers away from the arms and gears.
+Try it the first time without a board and with the probes taken out.
+
+HOW THE KICAD TEST WORKS
+The page reads the x and y of every pad and its net from the .kicad_pcb file and sends them to the ESP32.
+The ESP32 loops over all pads (plan.h):
+  same net, not connected      = OPEN
+  different nets, connected    = SHORT
+"All nets" tests every two nets. "Only nets closer than 10 mm" is faster but does not test the other nets for shorts.
+One test takes about 4 to 5 seconds. 12 nets with 40 pads are about 94 tests, 7 minutes.
+Pads that cannot be reached like this: turn the board a quarter turn to the left, choose that position, test again.
+demo_100x100.kicad_pcb is an example file to try the page with.
+
+LIMITS
+Only square boards, 60 to 160 mm, at most 400 pads and 1500 tests. One side of the board at a time.
+The outer 5 mm of a 160 mm board cannot be reached.
+The two pads of a test must be on different sides of the diagonal, at least 20 mm apart (38 mm close to the diagonal).
+The page says how many tests are not possible. Check those with a multimeter.
+Cheap servos miss small pads. Expect to need pads of several millimetres until the real accuracy is measured.
+```
+
+[Cross sheet for the calibration](Firmware/cross_sheet.pdf) (print at 100 %) · [Example board](Firmware/demo_100x100.kicad_pcb)

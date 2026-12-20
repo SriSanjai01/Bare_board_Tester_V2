@@ -1,0 +1,71 @@
+"""Dimensions in mm. Origin: centre of the board area, Z up, table at Z = 0.
+The machine is symmetric: the right half is the left half turned 180 degrees about Z."""
+import math
+# printing
+FIT = 0.2             # sliding clearance per side
+GAP = 0.2             # every pocket is this much larger per side than the datasheet size
+BED = (220, 220, 250)
+# base: the original 100 mm box times 3
+BASE = 300.0; HALF = BASE / 2; DECK_T = 6.0; WALL = 5.0; DECK_Z = 76.0; FLANGE = 6.0; FLANGE_H = 12.0
+# groove joints: dovetails for fixed parts, printed lock pins, no nuts
+DT_N, DT_W, DT_D = 12.0, 18.0, 6.0                    # drive bracket on the base: neck, width, depth
+DT_Z = 20.0                                          # bottom stop of that groove
+KEY_N, KEY_W2, KEY_D, KEY_GAP, KEY_Z0 = 8.0, 14.0, 8.0, 0.1, 44.0   # bow-tie seam keys, tap-in fit
+HT_N, HT_W, HT_D = 5.0, 9.0, 3.0                      # probe head on the follower
+LOCK_D, LOCK_HOLE = 5.0, 5.2                         # printed lock pins
+# board
+BOARD_T = 1.6; SEAT_Z = DECK_Z + 8.0; BOARD_Z = SEAT_Z + BOARD_T
+# ESP32 DevKit V1, 30 pins. No maker drawing: sizes from sellers and users, measure yours
+ESP_L, ESP_W, ESP_T = 51.8, 28.5, 1.6
+ESP_X, ESP_Z = -104.0, 22.0                          # centre of the tray on the front wall, its underside
+ED_N, ED_W, ED_D, ED_S = 8.0, 12.0, 4.0, 18.0         # its two dovetails: neck, width, depth, distance from the centre
+ESP_D, ESP_B = 14.0, 26.0                            # back of the circuit board in front of the wall, its lower edge
+# arms (found by a search over reach, angle error and clearances)
+SHX, SHY = 246.0, 54.0      # shoulder shafts
+L1, L2 = 120.0, 196.0        # crank, follower
+NOSE = 48.0                 # wrist pivot to probe tip
+PSI = 0.0                   # bend between steering follower and nose: straight
+REACH = 75.0                # probes cover +-75 mm: a 160 mm board up to 5 mm from its edge
+# heights
+TIP_UP = 10.0               # tip above the board when raised
+LIFT = 12.0                 # 10 mm down to the board + 2 mm spring stroke
+HEAD_Z = BOARD_Z + TIP_UP + 23; HB = HEAD_Z - 8   # underside of the probe head, its reference height
+PLATE_T = 5.5; BEAM_Z = HEAD_Z + PLATE_T; BEAM_H = 22.0; BEAM_W = 14.0   # tall beams against sagging
+CRANK_T = 18.0; Z0 = BEAM_Z - 1.5 - CRANK_T       # underside of the cranks, thick against twisting
+TOP_BRG = Z0 + 32.0                               # upper shoulder bearing, high above the servo
+CAP_Z = BEAM_Z + BEAM_H; CAP_T = 5.0
+# elbows: 608ZZ 8 x 22 x 7 on M8. Shoulders: 608ZZ on a printed stub, no screw. Wrists: 625ZZ 5 x 16 x 5 on M5
+STUB_D = 7.9
+EB_D, EB_H, EB_B, EB_SEAT, EB_PIN = 22.0, 7.0, 8.0, 22.2, 8.2
+BRG_D, BRG_H, BRG_B = 16.0, 5.0, 5.0; BRG_SEAT = 16.2; PIN = 5.2
+# MG995, maker's table (towerpro.com.tw, A to F): height 42.7, length 40.9, case 37, width 20, over ears 54, ears at 26.8
+S_TOP, S_L, S_CASE, S_W, S_EARL, S_EAR_Z = 42.7, 40.9, 37.0, 20.0, 54.0, 26.8
+S_EAR_T, S_SHAFT, S_HX, S_HY = 2.5, 10.2, 49.5, 10.0   # not in the table: ear thickness, shaft to case end, ear holes (slots take the spread)
+HORN_T, HORN_Z, HORN_HUB = 2.2, 45.0, 9.0              # arm horn: plate from 45.0 to 47.2 above the servo bottom, hub
+HORN_W, HORN_LONG, HORN_SHORT = 6.0, 19.0, 11.0        # arm width, long arm along the crank, other arms trimmed (measure yours)
+ST_IN, ST_LEG, ST_Y, ST_TOP, ST_PIN = 11.0, 4.0, 8.0, 3.0, 4.0   # staple over a servo ear: inside half width, leg, width, bar, its pin
+SERVO_Z = Z0 - HORN_Z; SHELF_Z = SERVO_Z + S_EAR_Z; SHELF_T = 6.0
+# MG90S, maker's table (towerpro.com.tw, A to F): height 32.5, length 22.8, case 28.4, width 12.4, over ears 32.1, ears at 18.5
+M_TOP, M_L, M_CASE, M_W, M_EARL, M_EAR = 32.5, 22.8, 28.4, 12.4, 32.1, 18.5
+M_EAR_T, M_SHAFT, M_HOLES = 2.5, 5.9, 28.2             # read from the drawings
+M_HUB, M_ARM_W, M_ARM_L = 7.2, 5.0, 11.0               # supplied horn: hub, arm width, length after trimming both arms
+M_ARM_0, M_ARM_1 = 5.9, 7.1                            # arm plate above the case top
+M_CL_ARM = 18.0                                        # the same horn trimmed for the larger clamp gear
+CASE_Y = 9.0                                           # case top of the lift servo beside the gear
+# probe: receptacle R75-2W 1.32 x 26.5 (hole 0.2 larger) with a P75 pin
+PR_D, PR_L, PR_HOLE = 1.32, 26.5, 1.52
+# probe lift
+SLD_X, SLD_Y = 10.0, 14.0; SLD_C = -10.0    # slider section, centre behind the tip
+LIFT_N = 16; LIFT_R = LIFT_N / 2; SLOT_Y = 3.5
+RACK_X = SLD_C - SLD_X / 2                  # rear face = tooth tips
+PIN_X = RACK_X + 1 - LIFT_R; PIN_Z = HB + 30.0
+GUIDE_TOP = HB + 54.0; GW = 2.75
+# clamp: frame u along the diagonal (outwards), v across
+CL_N = 40; CL_R = CL_N / 2; CL_V = 8.0; KEY_W = 12.0; KEY_L = 36.0
+B_MIN, B_MID, B_MAX, OPEN_MAX = 60.0, 100.0, 160.0, 3.0   # small jaws below B_MID, large jaws from B_MID
+OFF_L, OFF_S = 8.0, 50.0                    # slide key behind the jaw corner: large and small jaws
+CL_U = (B_MID / math.sqrt(2) + B_MAX / math.sqrt(2) + OPEN_MAX) / 2 + OFF_L
+RACK_HALF = (B_MAX - B_MID) / math.sqrt(2) / 2 + OPEN_MAX / 2 + 8
+RACK_T = 8.0; RACK_TOP = DECK_Z - DECK_T - FIT; CL_SERVO_TOP = RACK_TOP - RACK_T - 4.0   # case top of the clamp servo
+PLATE_U, PLATE_V, PLATE_H = 23.8, 3.0, 6.0  # sliding servo plate: half width, edge depth, thickness
+TIP_GAP, LINE_GAP, FAR = 15.0, 2.0, 35.0     # safe positions: tips 15 mm apart and each 2 mm from the diagonal, or tips 35 mm apart

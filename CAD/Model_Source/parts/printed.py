@@ -1,0 +1,209 @@
+"""Every printed part, built in its own frame (moving parts) or in place (base). One function per part."""
+import math
+import cadquery as cq
+from .params import *
+from .gears import gear_points, rack_points
+WP = cq.Workplane
+def disc(x, y, r, z, h): return WP("XY", origin=(x, y, z)).circle(r).extrude(h)
+def box(x0, x1, y0, y1, z0, z1): return WP("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
+def hull2(a, ra, b, rb, z, h):
+    """Two discs joined by their outer tangents."""
+    dx, dy = b[0] - a[0], b[1] - a[1]; d = math.hypot(dx, dy); t = math.atan2(dy, dx); k = math.acos((ra - rb) / d)
+    p = lambda c, r, w: (c[0] + r * math.cos(w), c[1] + r * math.sin(w))
+    w = WP("XY", origin=(0, 0, z)).moveTo(*p(a, ra, t + k)).threePointArc(p(a, ra, t + math.pi), p(a, ra, t - k))
+    return w.lineTo(*p(b, rb, t - k)).threePointArc(p(b, rb, t), p(b, rb, t + k)).close().extrude(h)
+def polar(r, deg, o=(0, 0)): return (o[0] + r * math.cos(math.radians(deg)), o[1] + r * math.sin(math.radians(deg)))
+
+def dove(neck, wide, depth, gap=0.0, over=1.0):
+    """Dovetail outline in a local frame: opening on x = 0, going to +x. gap: clearance per side (female)."""
+    n, w = neck / 2 + gap, wide / 2 + gap
+    end = [(depth + gap, -w), (depth + gap, w)] if gap else []
+    return [(-over, -n), (0, -n), (depth, -w), *end, (depth, w), (0, n), (-over, n)]
+def lock_pin(length, d=LOCK_D): return disc(0, 0, d / 2 + 1.5, 0, 3).union(WP("XY", origin=(0, 0, 2.9)).circle(d / 2).workplane(offset=length).circle(d / 2 - .25).loft())
+# ---- arms ----
+def crank(ring):
+    """Shaft at the origin, elbow at (L1, 0). ring: height of the spacer under the elbow bearing."""
+    c = hull2((0, 0), 15, (L1, 0), 13, Z0, CRANK_T).union(disc(0, 0, 8, Z0 + CRANK_T - 1, TOP_BRG - 1 - Z0 - CRANK_T + 1)).union(disc(0, 0, 5.5, TOP_BRG - 2, 2)).union(disc(0, 0, STUB_D / 2, TOP_BRG - 1, EB_H + 1).faces(">Z").chamfer(.6))
+    c = c.union(disc(L1, 0, 6, Z0 + CRANK_T - 1, 1 + ring))
+    c = c.cut(box(-HORN_SHORT - GAP, HORN_LONG + GAP, -HORN_W / 2 - GAP, HORN_W / 2 + GAP, Z0 - 1, Z0 + HORN_T + GAP))   # the servo horn drops in, its shape turns the crank
+    c = c.cut(disc(0, 0, HORN_HUB / 2 + GAP, Z0 - 1, 7))                                                             # hub and horn screw head
+    c = c.cut(disc(L1, 0, 7.0, Z0 - 1, 9.2)).cut(disc(L1, 0, EB_PIN / 2, Z0, 40))
+    return c
+def bearing_bores(b, x, z, h, seat=BRG_SEAT, t=BRG_H, mid=6.0):
+    return b.cut(disc(x, 0, seat / 2, z - 1, t + 1)).cut(disc(x, 0, seat / 2, z + h - t, t + 1)).cut(disc(x, 0, mid, z - 1, h + 2))
+ELBOW = (EB_SEAT, EB_H, 8.0)
+TAIL_0, TAIL_1, TAIL_PIN = 25.0, 59.0, 50.0     # dovetails of the steering follower and its lock pin, distance from the wrist
+def rear_follower():
+    """Elbow at the origin, wrist at (L2, 0). Ends before the wrist and is clamped between head and cap."""
+    b = disc(0, 0, 14.5, BEAM_Z, BEAM_H).union(box(0, L2 - 25, -BEAM_W / 2, BEAM_W / 2, BEAM_Z, BEAM_Z + BEAM_H))
+    b = bearing_bores(b, 0, BEAM_Z, BEAM_H, *ELBOW)
+    x0, x1 = L2 - TAIL_1 - GAP, L2 - TAIL_0 + 1
+    low = WP("YZ", origin=(x0, 0, BEAM_Z)).polyline([(y, x) for x, y in dove(HT_N, HT_W, HT_D, GAP)]).close().extrude(x1 - x0)
+    top = WP("YZ", origin=(x0, 0, CAP_Z)).polyline([(y, -x) for x, y in dove(HT_N, HT_W, HT_D, GAP)]).close().extrude(x1 - x0)
+    return b.cut(low).cut(top).cut(disc(L2 - TAIL_PIN, 0, LOCK_HOLE / 2, BEAM_Z - 1, 40))
+def front_follower():
+    z, h = BEAM_Z + .5, BEAM_H - 1
+    b = disc(0, 0, 14.5, z, h).union(disc(L2, 0, 11, z, h)).union(box(0, L2, -BEAM_W / 2, BEAM_W / 2, z, z + h))
+    return bearing_bores(bearing_bores(b, 0, z, h, *ELBOW), L2, z, h)
+
+# ---- probe head: tip on the Z axis, nose along +X, wrist at (-NOSE, 0) ----
+W = (-NOSE, 0.0); BACK = 180 - math.degrees(PSI)
+EAR_Y = CASE_Y + M_CASE - M_EAR - M_EAR_T     # the servo ears rest on this face
+def head():
+    end = polar(53, BACK, W); zt = HEAD_Z + PLATE_T; gx0, gx1 = RACK_X - FIT - GW, RACK_X + SLD_X + FIT + GW; gy = SLD_Y / 2 + FIT + GW
+    h = hull2(W, 11, end, 9, HEAD_Z, PLATE_T).union(box(-NOSE, gx1, -gy, 13, HEAD_Z, zt)).union(box(PIN_X - 8.5, gx0 + 4, 9, EAR_Y, HEAD_Z, zt)).union(disc(*W, 4, zt - 1, 1.5))
+    h = h.union(box(gx0, gx1, -gy, gy, HEAD_Z, GUIDE_TOP))                       # closed guide around the slider
+    h = h.union(box(PIN_X - 8.5, gx0 + 4, CASE_Y, EAR_Y, HEAD_Z, GUIDE_TOP))             # servo plate
+    rib = WP("XZ", origin=(0, -gy + 3, 0)).polyline([(-25, zt - .5), (gx0 + .5, zt - .5), (gx0 + .5, PIN_Z - 2)]).close().extrude(3)
+    h = h.union(rib)
+    h = h.cut(box(RACK_X - FIT, RACK_X + SLD_X + FIT, -SLD_Y / 2 - FIT, SLD_Y / 2 + FIT, HEAD_Z - 1, GUIDE_TOP + 1))
+    h = h.cut(box(PIN_X - 12, RACK_X, -SLOT_Y - .2, SLOT_Y + .2, PIN_Z - 9.4, PIN_Z + 9.4))      # window for the pinion
+    h = h.cut(box(PIN_X - 7, RACK_X, 0, CASE_Y + .5, PIN_Z - 7.2, PIN_Z + 7.2))                           # ... and its collar
+    zc = PIN_Z + M_L / 2 - M_SHAFT
+    h = h.cut(box(PIN_X - M_W / 2 - GAP, PIN_X + M_W / 2 + GAP, CASE_Y - GAP, EAR_Y + 1, zc - M_L / 2 - GAP, zc + M_L / 2 + GAP))
+    for s in (-1, 1): h = h.cut(WP("XZ", origin=(PIN_X, EAR_Y + 1, zc + s * M_HOLES / 2)).circle(.8).extrude(9))
+    h = h.cut(disc(*W, PIN / 2, HEAD_Z - 1, 9))
+    rail = WP("YZ", origin=(-NOSE - TAIL_1, 0, zt)).polyline([(y, x) for x, y in dove(HT_N, HT_W, HT_D)]).close().extrude(TAIL_1 - TAIL_0 - 1)
+    return h.union(rail).cut(disc(-NOSE - TAIL_PIN, 0, LOCK_HOLE / 2, HEAD_Z - 1, 12))
+def cap():
+    c = hull2(W, 10, polar(53, BACK, W), 8, CAP_Z, CAP_T).union(disc(*W, 4, CAP_Z - .5, 1)).cut(disc(*W, PIN / 2, CAP_Z - 1, 20))
+    rail = WP("YZ", origin=(-NOSE - TAIL_1, 0, CAP_Z)).polyline([(y, -x) for x, y in dove(HT_N, HT_W, HT_D)]).close().extrude(TAIL_1 - TAIL_0 - 1)
+    return c.union(rail).cut(disc(-NOSE - TAIL_PIN, 0, LOCK_HOLE / 2, CAP_Z - 5, 12))
+LIFT_PLANE = lambda x, y, z: cq.Plane(origin=(x, y, z), xDir=(0, 0, 1), normal=(0, -1, 0))   # rack frame -> head frame
+def slider():
+    """Raised position. Teeth sit in a slot, the flat strips beside them run on the guide."""
+    top = HB + 62; y = SLD_Y / 2; x0, x1 = RACK_X, RACK_X + SLD_X; foot = WP("XY", origin=(0, 0, HB - 1)).polyline([(x1 - 1, -y), (x1, -y), (3, -3), (3, 3), (x1, y), (x1 - 1, y)]).close().extrude(8)
+    s = box(x0, x1, -y, y, HB - 1, top).union(foot)
+    lo, hi = PIN_Z - 10, PIN_Z + LIFT + 10
+    s = s.cut(box(x0 - 1, x0 + 2.25, -SLOT_Y, SLOT_Y, lo, hi))
+    teeth = WP(LIFT_PLANE(x0 + 1, SLOT_Y + .2, PIN_Z)).polyline(rack_points(lo - PIN_Z, hi - PIN_Z, -3)).close().extrude(2 * SLOT_Y + .4)
+    return s.union(teeth).cut(disc(0, 0, PR_HOLE / 2, HB - 5, 30))
+def lift_pinion(down=0.0):
+    g = WP("XY").polyline(gear_points(LIFT_N)).close().extrude(6).translate((0, 0, -3)).union(WP("XY", origin=(0, 0, -8.3)).circle(6.5).extrude(6))
+    arm = -CASE_Y + M_ARM_1 + GAP     # bottom of the horn pocket, open towards the servo
+    g = g.cut(disc(0, 0, M_HUB / 2 + GAP, -9, arm + 9)).cut(box(-M_ARM_L / 2 - GAP, M_ARM_L / 2 + GAP, -M_ARM_W / 2 - GAP, M_ARM_W / 2 + GAP, -9, arm)).cut(disc(0, 0, 1.2, -9, 20)).cut(disc(0, 0, 2.2, 1.5, 5))   # hub, trimmed horn, screw
+    g = g.rotate((0, 0, 0), (0, 0, 1), -math.degrees(down / LIFT_R))
+    return cq.Workplane(obj=g.val().moved(LIFT_PLANE(PIN_X, 0, PIN_Z).location))
+
+# ---- base ----
+DIAG = 225.0
+def to_diag(p): return p.rotate((0, 0, 0), (0, 0, 1), DIAG)
+def uv(u, v): return polar(math.hypot(u, v), DIAG + math.degrees(math.atan2(v, u)))
+POD_Y = (SHY - 23, SHY + 45); POD_DT = (SHY - 11, SHY + 33); SEAM = (22.0, 85.0, 139.0)
+PL_Z = CL_SERVO_TOP - (M_CASE - M_EAR - M_EAR_T)       # underside of the clamp servo plate = servo ears
+PL_V0, PL_V1, PL_PIN = 14.0, 46.0, 40.0
+def plate_outline(gap=0.0):
+    e, zm = PLATE_U + gap, PL_Z + PLATE_H / 2
+    return [(-e, PL_Z - gap), (e, PL_Z - gap), (e + PLATE_V, zm), (e, PL_Z + PLATE_H + gap), (-e, PL_Z + PLATE_H + gap), (-e - PLATE_V, zm)]
+def seam_outline(gap=0.0):
+    """Bow-tie key, the seam is x = 0."""
+    n, w, d = KEY_N / 2 + gap, KEY_W2 / 2 + gap, KEY_D + gap
+    return [(-d, -w), (0, -n), (d, -w), (d, w), (0, n), (-d, w)]
+def seam_key(): return WP("XY").polyline(seam_outline()).close().extrude(DECK_Z - DECK_T - .3 - KEY_Z0)
+def quarter(clamp):
+    """Front left quarter (x < 0, y < 0) with the clamp slot, or the back left one (y > 0) without it."""
+    H = HALF; g = .1; inside = box(-H, -g, -H, -g, 0, DECK_Z)
+    q = box(-H, -g, -H, -g, DECK_Z - DECK_T, DECK_Z)
+    q = q.union(box(-H, -H + WALL, -H, -g, 0, DECK_Z)).union(box(-H, -g, -H, -H + WALL, 0, DECK_Z))
+    q = q.union(box(-FLANGE, -g, -H, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z)).union(box(-H, -g, -FLANGE, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z))
+    for c in SEAM:                                        # blocks for the bow-tie keys
+        q = q.union(box(-13, -g, -c - 12, -c + 12, KEY_Z0, DECK_Z - 1).intersect(inside)).union(box(-c - 12, -c + 12, -13, -g, KEY_Z0, DECK_Z - 1).intersect(inside))
+    q = q.union(box(-H, -H + DT_D + 5, -POD_Y[1], -POD_Y[0], 8, DECK_Z))                                        # thick wall behind the grooves
+    if clamp: q = q.union(box(ESP_X - 30, ESP_X + 30, -H, -H + ED_D + 5, 8, DECK_Z))                             # the same for the ESP32 tray
+    tools = [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(x, y - c) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
+    tools += [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(y - c, x) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
+    tools += [WP("XY", origin=(0, 0, DT_Z)).polyline([(-H + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
+    tools += [WP("YZ", origin=(-H - 5, -14, 45)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
+    tools += [WP("XZ", origin=(-50, -H + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20)]  # cable exit
+    if clamp:
+        tools += [WP("XY", origin=(0, 0, ESP_Z)).polyline([(ESP_X + e * ED_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
+        uk0, uk1 = B_MID / math.sqrt(2) + OFF_L, B_MAX / math.sqrt(2) + OPEN_MAX + OFF_L
+        rail = to_diag(box(uk0 - 22, uk1 + 24, -12, -CL_RACK_BACK - FIT, RACK_TOP - RACK_T, DECK_Z - 1))
+        for e in (-1, 1): rail = rail.union(to_diag(box(*sorted((CL_U + e * (PLATE_U + .2), CL_U + e * (PLATE_U + 8))), PL_V0 - 3, PL_V1 + 2, PL_Z - 3, DECK_Z - 1)))
+        q = q.union(rail)
+        tools.append(to_diag(box(uk0 - KEY_L / 2 - 1, uk1 + KEY_L / 2 + 1, -KEY_W / 2, KEY_W / 2, 50, DECK_Z + 1)))
+        tools.append(to_diag(WP("XZ", origin=(CL_U, PL_V0, 0)).polyline(plate_outline(GAP)).close().extrude(-60)))
+        tools.append(to_diag(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(LOCK_HOLE / 2).extrude(20)))
+    q = cq.Workplane(obj=q.val().cut(*[v for h in tools for v in h.solids().vals()]))
+    return q if clamp else q.mirror("XZ")
+CL_RACK_BACK = 7.0
+KEY_PIN = 12.0                                            # lock pin of the jaw, outside the board
+def key_outline(gap=0.0):
+    """Head of the slide key above the deck (y, z): shelf, neck, 45 degree flare."""
+    n, w, z = 3.0 + gap, KEY_W / 2 - FIT + gap, DECK_Z + GAP
+    return [(-n, z - 1), (n, z - 1), (n, z + 1.2 - gap), (w, z + 4 - gap), (w, z + 5 + gap), (-w, z + 5 + gap), (-w, z + 4 - gap), (-n, z + 1.2 - gap)]
+def jaw(small):
+    """Corner of the board at the origin, board towards +X and +Y. Slides onto the key from the board side."""
+    z0 = DECK_Z + GAP; L, off = (44.0, OFF_S) if small else (84.0, OFF_L)
+    j = box(-6, L, -6, 6, z0, SEAT_Z).union(box(-6, 6, -6, L, z0, SEAT_Z)).union(box(-6, L, -6, 0, z0, BOARD_Z + 1.5)).union(box(-6, 0, -6, L, z0, BOARD_Z + 1.5))
+    j = j.union(to_diag(box(-KEY_L / 2, off + KEY_L / 2, -9, 9, z0, SEAT_Z - .4))).cut(disc(0, 0, 1.2, SEAT_Z, 10))
+    j = j.cut(to_diag(WP("YZ", origin=(off - KEY_L / 2 - GAP, 0, 0)).polyline(key_outline(GAP)).close().extrude(80)))
+    return j.cut(to_diag(disc(off + KEY_PIN, 0, LOCK_HOLE / 2, z0, 20)))
+def clamp_rack():
+    """u-v frame, centred on the slide key, which runs in the deck slot and carries the jaw."""
+    r = WP("XY", origin=(0, CL_V, RACK_TOP - RACK_T)).polyline(rack_points(-RACK_HALF, RACK_HALF, -CL_V - CL_RACK_BACK)).close().extrude(RACK_T)
+    r = r.union(box(-KEY_L / 2, KEY_L / 2, -KEY_W / 2 + FIT, KEY_W / 2 - FIT, RACK_TOP - 1, DECK_Z + GAP))
+    r = r.union(WP("YZ", origin=(-KEY_L / 2, 0, 0)).polyline(key_outline()).close().extrude(KEY_L))
+    return r.cut(disc(KEY_PIN, 0, LOCK_HOLE / 2, DECK_Z - 4, 20))
+def clamp_pinion(shift):
+    zb = RACK_TOP - RACK_T + 1; g = WP("XY", origin=(0, 0, zb)).polyline(gear_points(CL_N)).close().extrude(6); arm = CL_SERVO_TOP + M_ARM_1 + GAP
+    g = g.cut(disc(0, 0, M_HUB / 2 + GAP, zb - 1, arm - zb + 1)).cut(box(-M_CL_ARM / 2 - GAP, M_CL_ARM / 2 + GAP, -M_ARM_W / 2 - GAP, M_ARM_W / 2 + GAP, zb - 1, arm))
+    return g.cut(disc(0, 0, 1.2, zb - 1, 10)).rotate((0, 0, 0), (0, 0, 1), math.degrees(shift / CL_R)).translate((CL_U, CL_V + CL_R, 0))
+def clamp_plate():
+    """Carries the clamp servo, slides under the deck towards the rack until it stops, one lock pin."""
+    v, cx = CL_V + CL_R, CL_U + M_L / 2 - M_SHAFT
+    p = WP("XZ", origin=(CL_U, PL_V0 + GAP, 0)).polyline(plate_outline()).close().extrude(-(PL_V1 - PL_V0 - GAP))
+    p = p.cut(box(cx - M_L / 2 - GAP, cx + M_L / 2 + GAP, v - M_W / 2 - GAP, v + M_W / 2 + GAP, PL_Z - 1, PL_Z + PLATE_H + 1))
+    for e in (-1, 1): p = p.cut(disc(cx + e * M_HOLES / 2, v, .8, PL_Z - 1, 8))
+    p = p.cut(WP('XY', origin=(CL_U, 0, PL_Z - 1)).polyline([(30, PL_V1 - 13), (30, PL_V1 + 1), (12, PL_V1 + 1)]).close().extrude(PLATE_H + 2))   # passes the base wall
+    return p.cut(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(LOCK_HOLE / 2).extrude(30))
+
+# ---- corner drives: built at +Y, the other one is its mirror image ----
+COL_X = -SHX - 33.0; TEN = 20.0     # tenon length of the bridge
+_YC = SHY - S_SHAFT + S_L / 2; _YE = (S_L / 2 + S_EARL / 2) / 2; STAPLE_Y = (_YC - _YE, _YC + _YE); ST_Z = SHELF_Z - SHELF_T - ST_PIN / 2 - .2   # middle of the ears, height of the staple pins
+def staple_pin():
+    """The flat on the head faces the bracket."""
+    return lock_pin(30, ST_PIN).cut(box(ST_PIN / 2 + .05, 9, -9, 9, -1, 3))
+def staple():
+    """Holds one MG995 ear: legs go down through the bracket, a pin under the shelf locks them. Body towards +Y."""
+    z0, z1 = SHELF_Z + S_EAR_T + .1, SHELF_Z + S_EAR_T + .1 + ST_TOP; x = ST_IN + ST_LEG; w = S_EARL / 4 - S_L / 4
+    b = box(-x, x, -ST_Y / 2, w - .2, z0, z1)
+    for e in (-1, 1): b = b.union(box(*sorted((e * ST_IN, e * x)), -ST_Y / 2, ST_Y / 2, ST_Z - 4.5, z1))
+    return b.cut(WP("YZ", origin=(-30, 0, ST_Z)).circle(ST_PIN / 2 + .1).extrude(60))
+# ESP32 holder, local frame: x along the wall, y = distance in front of the wall, z up
+def to_wall(p): return p.mirror("XZ").translate((ESP_X, -HALF, 0))
+ESP_TOP = ESP_B + ESP_W; ESP_E = ESP_L / 2 + GAP; ESP_PIN = (7.4, ESP_TOP - 2.5)
+def esp_tray():
+    """The board slides in from above, component side to the wall, pins outwards. Both ends are open for the USB plug."""
+    a, o, i, top = .1, ESP_E + 4, ESP_E - 2.8, ESP_TOP + .1; f0, f1 = ESP_D - GAP, ESP_D + ESP_T + GAP; mid = ESP_B + ESP_W / 2
+    p = box(-o, o, a, 4.1, ESP_Z + GAP, top).union(box(-o, o, a, 20, ESP_Z + GAP, ESP_B - 1))
+    for e in (-1, 1):
+        b = lambda x0, x1, *r: box(*sorted((e * x0, e * x1)), *r)
+        p = p.union(b(ESP_E, o, a, 20, ESP_Z + GAP, top)).union(b(i, o, f1, 20, ESP_Z + GAP, top))   # end wall, front lip
+        p = p.union(b(i, o, f0 - 3, 20, ESP_Z + GAP, ESP_B)).union(b(i, o, f0 - 3, f0, ESP_B - 1, ESP_B + 4))   # step under the board, lower back lip
+        p = p.cut(b(ESP_E, o + 1, 7.5, 17.5, mid - 7.5, mid + 7.5)).cut(b(ESP_E, o + 1, 10.7, f1, mid - 7.5, top + 1))   # plug window, way in for the USB socket
+        p = p.union(WP("XY", origin=(0, 0, ESP_Z + GAP)).polyline([(e * ED_S + y, -x) for x, y in dove(ED_N, ED_W, ED_D, over=.2)]).close().extrude(top - ESP_Z - GAP))
+    return p.cut(WP("YZ", origin=(ESP_E - 1, *ESP_PIN)).circle(LOCK_HOLE / 2).extrude(6))
+def esp_clip():
+    """Closes the tray: feet behind the upper corners of the board, held by one lock pin."""
+    z = ESP_TOP + .3; i = ESP_E - 2.8; c = box(-ESP_E - 4, ESP_E + 4, 4.3, 20, z, z + 3)
+    for e in (-1, 1): c = c.union(box(*sorted((e * i, e * (ESP_E - .2))), ESP_D - 3.3, ESP_D - .1, ESP_TOP - 4, z + 1))
+    c = c.union(box(14, ESP_E - .2, 4.3, 10.5, ESP_TOP - 6, z + 1))
+    return c.cut(WP("YZ", origin=(12, *ESP_PIN)).circle(LOCK_HOLE / 2).extrude(20))
+def pod():
+    x1 = -HALF - .1; x0 = COL_X - 14; y0, y1 = POD_Y; zt = SHELF_Z; zb = 14.0
+    p = box(x1 - 7, x1, y0, y1, zb, zt).union(box(x0, x1, y0, y1, zt - SHELF_T, zt)).union(box(x0, COL_X + 2, SHY - 18, SHY + 18, zt - TEN - 3, zt))
+    for y in (y0, y1 - 5): p = p.union(WP("XZ", origin=(0, y + 5, 0)).polyline([(x1, zb), (x1, zt), (x0, zt), (x0, zt - SHELF_T)]).close().extrude(5))
+    for y in POD_DT: p = p.union(WP("XY", origin=(0, 0, DT_Z + GAP)).polyline([(-HALF + a, y + b) for a, b in dove(DT_N, DT_W, DT_D)]).close().extrude(zt - DT_Z - GAP))
+    by0 = SHY - S_SHAFT; p = p.cut(box(-SHX - S_W / 2 - GAP, -SHX + S_W / 2 + GAP, by0 - GAP, by0 + S_L + GAP, zt - 10, zt + 1))
+    for y in STAPLE_Y:
+        for e in (-1, 1): p = p.cut(box(*sorted((-SHX + e * (ST_IN - GAP), -SHX + e * (ST_IN + ST_LEG + GAP))), y - ST_Y / 2 - GAP, y + ST_Y / 2 + GAP, zt - 10, zt + 1))
+    p = p.cut(box(COL_X - 10 - GAP, COL_X - 2 + GAP, SHY - 14 - GAP, SHY + 14 + GAP, zt - 40, zt + 1))
+    return p.cut(WP("YZ", origin=(x0 - 1, SHY, zt - TEN / 2)).circle(LOCK_HOLE / 2).extrude(20))
+def bridge():
+    """Carries the upper shoulder bearing. Its tenon drops into the bracket, one lock pin."""
+    z1 = TOP_BRG + 9; za = TOP_BRG
+    b = box(COL_X - 12, COL_X, SHY - 14, SHY + 14, SHELF_Z, z1).union(hull2((-SHX, SHY), 14, (COL_X - 4, SHY), 13.999, za, z1 - za).intersect(box(COL_X - 12, 0, 0, 200, 0, 300)))
+    b = b.union(box(COL_X - 10, COL_X - 2, SHY - 14, SHY + 14, SHELF_Z - TEN, SHELF_Z + 1))
+    b = b.cut(disc(-SHX, SHY, EB_SEAT / 2, za - 1, EB_H + 1)).cut(disc(-SHX, SHY, 8, za - 1, 20))
+    return b.cut(WP("YZ", origin=(COL_X - 20, SHY, SHELF_Z - TEN / 2)).circle(LOCK_HOLE / 2).extrude(30))

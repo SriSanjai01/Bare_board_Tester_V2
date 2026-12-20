@@ -1,0 +1,42 @@
+## Requirements
+- New version of the 100 mm laser-cut tester: base 300 x 300 mm, all parts 3D printed (FDM). Follow .soma/skills/3d-printing.md, tolerances.md, joints.md, assemblies.md. Printer 220 x 220 x 250 mm, PLA or PETG, 0.4 mm nozzle (assumed).
+- The plan of the machine is 3 times larger. Servos, screws and walls are not scaled: the same 4 MG995 and 4 MG90S are used. Height follows the function.
+- The board is split along the diagonal from top left to bottom right (seen from above): left probe = bottom left half, right probe = top right half.
+- Safe positions (checked over the whole board): tips at least 15 mm apart and each 2 mm away from the diagonal, or tips at least 35 mm apart.
+- Board 60 to 160 mm square, 1.6 mm thick (assumed). Large jaws: 100 to 160 mm. Small jaws: 60 to 100 mm. The probes reach up to 5 mm from the edge of a 160 mm board.
+- The user wants puzzle joints everywhere. Only 6 bolts with nuts stay: 4 elbows and 2 wrists (they turn under load), plus the small screws of the servos.
+## Design
+- Each arm is straight, the head points at the diagonal, the lift servo sits behind the tip on its own side.
+- The rack of the probe lift is a slider inside a closed guide, 0.2 mm clearance per side. Tune FIT after a test print.
+- Arms: 22 mm high beams, 18 mm thick cranks, two 608ZZ bearings 15 mm apart in every elbow, upper 625ZZ bearing in a bridge above every MG995.
+- Every pocket is 0.2 mm larger per side than the datasheet size (GAP), bearing seats 0.2 mm larger in diameter. Sizes and sources below.
+- Joints: base quarters with 6 bow-tie keys per side tapped in from below (0.1 mm gap). Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, jaws and probe heads slide in and are held by printed lock pins.
+## Print
+- Base quarters and drive brackets upside down, shoulder bridges on their side, wrist caps upside down, sliders standing with a brim, the rest as modelled. Short bridges inside pockets print without support on most printers.
+- First print one slider, head frame, lift pinion, seam key and lock pin and test the fit. Too tight: raise FIT, GAP or KEY_GAP in parts/params.py.
+## Bought parts
+| Part | Count |
+|---|---|
+| MG995 / MG90S with horns. Their own small screws: 1 per horn, 2 per MG90S | 4 / 4 |
+| 608ZZ bearing 8x22x7 (elbows 8, shoulders 4) | 12 |
+| 625ZZ bearing 5x16x5 (wrists) | 4 |
+| M8x45 + nut (elbows) | 4 |
+| M5x40 + nut (wrists) | 2 |
+| Receptacle R75-2W + P75 spring probe (assumed type) | 2 |
+## Assembly order
+1. Base quarters together upside down, seam keys in. 2. Clamp racks from below into the slots, jaws slide onto the key from the board side, jaw pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last.
+## Datasheet sizes (looked up 2026-12-20)
+| Part | Size used (mm) | Source |
+|---|---|---|
+| MG995 | total height 42.7, length 40.9, case height 37, width 20, over the ears 54, ears at 26.8 | towerpro.com.tw/product/mg995-robot-servo-180-rotation |
+| MG90S | total height 32.5, length 22.8, case height 28.4, width 12.4, over the ears 32.1, ears at 18.5 | towerpro.com.tw/product/mg90s-3 |
+| 608ZZ | 8 x 22 x 7 | SKF 608-2Z |
+| 625ZZ | 5 x 16 x 5 | SKF 625-2Z |
+| R75-2W | 1.32 x 26.5 | seller listings, no maker drawing found |
+| Screws, nuts, inserts | ISO 4762, ISO 4032, ruthex | soma.fasteners |
+NOT in any datasheet found, read from drawings or usual values, measure these: ear thickness 2.5, shaft 10.2 from the case end, arm horn 6 wide and 19 long with a 9 mm hub, plate height 45.0 to 47.2; MG90S ear holes 28.2, shaft 5.9 from the case end, horn hub 7.2 and arm 5 wide, plate 5.9 to 7.1 above the case.
+
+## ESP32 holder
+- ESP32 DevKit V1 (30 pins), 51.8 x 28.5 x 1.6 mm with 0.2 mm clearance. Sizes from sellers and users, no maker drawing: measure the board. A 38-pin board needs other values for ESP_L and ESP_W in `parts/params.py`.
+- On the front wall beside the cable hole. The tray slides down two dovetails, the board slides in from above (USB to the left, components to the wall, pins outwards), the clip closes it, one lock pin (14 mm) holds the clip.
+- Both slotted base quarters carry the grooves, so the same file is printed twice; the second pair stays free.
