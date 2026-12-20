@@ -36,6 +36,11 @@
 | Screws, nuts, inserts | ISO 4762, ISO 4032, ruthex | soma.fasteners |
 NOT in any datasheet found, read from drawings or usual values, measure these: ear thickness 2.5, shaft 10.2 from the case end, arm horn 6 wide and 19 long with a 9 mm hub, plate height 45.0 to 47.2; MG90S ear holes 28.2, shaft 5.9 from the case end, horn hub 7.2 and arm 5 wide, plate 5.9 to 7.1 above the case.
 
+## Name plate
+- 136 x 73 x 4 mm, letters raised 1.5 mm, right half of the front wall. Two dovetails slide down into grooves, no screws. The same grooves are in the back wall, because both plain quarters are the same print.
+- Text and sizes are `TITLE`, `NAMES`, `NP_TITLE` in `parts/params.py`. Capitals: title 9 mm, names 9 / 1.618 = 5.6 mm, line pitch 9 mm. The font is Arial Narrow Bold from Windows.
+- Print it standing, upside down, with a brim. Paint the letters or rub a marker over them for contrast.
+
 ## ESP32 holder
 - ESP32 DevKit V1 (30 pins), 51.8 x 28.5 x 1.6 mm with 0.2 mm clearance. Sizes from sellers and users, no maker drawing: measure the board. A 38-pin board needs other values for ESP_L and ESP_W in `parts/params.py`.
 - On the front wall beside the cable hole. The tray slides down two dovetails, the board slides in from above (USB to the left, components to the wall, pins outwards), the clip closes it, one lock pin (14 mm) holds the clip.

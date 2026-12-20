@@ -14,7 +14,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 
 ## 1. Print
 
-28 files, 79 pieces, about 1.6 to 2.5 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
+29 files, 80 pieces, about 1.6 to 2.5 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
 
 **Print one each of these first to test the fit:** `motor_staple`, `pin_staple`, `seam_key`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
@@ -48,6 +48,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | [`esp32_clip`](3D_Print_STL/esp32_clip_x1.stl) | 1 | 60 x 16 x 9 |  |
 | [`pin_esp32`](3D_Print_STL/pin_esp32_x1.stl) | 1 | 8 x 8 x 17 |  |
 | [`pin_head`](3D_Print_STL/pin_head_x2.stl) | 2 | 8 x 8 x 36 | standing, use a brim |
+| [`name_plate`](3D_Print_STL/name_plate_x1.stl) | 1 | 136 x 10 x 73 | standing, use a brim |
 
 ## 2. Buy
 
@@ -84,6 +85,10 @@ The order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The co
 | Motor held by staples | ESP32 holder |
 |---|---|
 | ![Motor staples](Images/preview_motor_staples.png) | ![ESP32 holder](Images/preview_esp32_holder.png) |
+
+![Name plate](Images/preview_name_plate.png)
+
+The name plate slides into two grooves on the front wall. Paint the raised letters so they stand out.
 
 ## 5. Upload the code
 

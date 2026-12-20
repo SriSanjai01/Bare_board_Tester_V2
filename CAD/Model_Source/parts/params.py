@@ -20,6 +20,13 @@ ESP_L, ESP_W, ESP_T = 51.8, 28.5, 1.6
 ESP_X, ESP_Z = -104.0, 22.0                          # centre of the tray on the front wall, its underside
 ED_N, ED_W, ED_D, ED_S = 8.0, 12.0, 4.0, 18.0         # its two dovetails: neck, width, depth, distance from the centre
 ESP_D, ESP_B = 14.0, 26.0                            # back of the circuit board in front of the wall, its lower edge
+# name plate on the right half of the front wall, golden ratio: title / names = line pitch / names = 1.618
+PHI = (1 + math.sqrt(5)) / 2
+NP_W, NP_T, NP_X, NP_Z0, NP_Z1 = 136.0, 4.0, 78.0, 2.0, 75.0   # width, thickness, centre, underside, top
+NP_S, NP_G, NP_UP = 45.0, 20.0, 1.5                  # dovetails from the centre, bottom stop of their grooves, height of the letters
+NP_TITLE = 9.0; NP_SMALL = NP_TITLE / PHI             # height of the capitals
+TITLE = ("BARE", "BOARD", "TESTER")
+NAMES = ("Sri Sanjai A (3rd yr ECE)", "Vinith M K (3rd yr EEE)", "Tejhaswini B S (3rd yr ECE)", "Dinesh P (3rd yr ECE)")
 # arms (found by a search over reach, angle error and clearances)
 SHX, SHY = 246.0, 54.0      # shoulder shafts
 L1, L2 = 120.0, 196.0        # crank, follower

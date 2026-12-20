@@ -91,6 +91,9 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
 printed("ESP32 tray", P.to_wall(P.esp_tray()), BLUE, "Controller"); printed("ESP32 clip", P.to_wall(P.esp_clip()), GREEN, "Controller")
 printed("ESP32 clip pin", P.to_wall(P.lock_pin(14).rotate((0, 0, 0), (0, 1, 0), -90).translate((P.ESP_E + 4 + 3, *P.ESP_PIN))), GREY, "Controller")
 bought("ESP32 DevKit V1", P.to_wall(Q.esp32()), DARK, "Controller")
+# name plate on the front wall
+plate_only, letters = P.name_plate(split=True)            # one printed piece, shown in two colours
+printed("Name plate", plate_only, BLUE, "Name plate"); add_part("Name plate letters", letters, color=(.96, .96, .96), group="Name plate")
 # the board, coloured by the probe that tests each half
 b = BOARD / 2
 for name, pts, col in (("Board half of the left probe", [(-b, -b), (b, -b), (-b, b)], (.05, .42, .25)), ("Board half of the right probe", [(b, b), (-b, b), (b, -b)], (.10, .55, .62))):

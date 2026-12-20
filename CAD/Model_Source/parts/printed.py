@@ -4,6 +4,7 @@ import cadquery as cq
 from .params import *
 from .gears import gear_points, rack_points
 WP = cq.Workplane
+FONT = "C:/Windows/Fonts/ARIALNB.TTF"      # Arial Narrow Bold
 def disc(x, y, r, z, h): return WP("XY", origin=(x, y, z)).circle(r).extrude(h)
 def box(x0, x1, y0, y1, z0, z1): return WP("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
 def hull2(a, ra, b, rb, z, h):
@@ -110,11 +111,13 @@ def quarter(clamp):
         q = q.union(box(-13, -g, -c - 12, -c + 12, KEY_Z0, DECK_Z - 1).intersect(inside)).union(box(-c - 12, -c + 12, -13, -g, KEY_Z0, DECK_Z - 1).intersect(inside))
     q = q.union(box(-H, -H + DT_D + 5, -POD_Y[1], -POD_Y[0], 8, DECK_Z))                                        # thick wall behind the grooves
     if clamp: q = q.union(box(ESP_X - 30, ESP_X + 30, -H, -H + ED_D + 5, 8, DECK_Z))                             # the same for the ESP32 tray
+    else: q = q.union(box(-NP_X - NP_S - 10, -NP_X + NP_S + 10, -H, -H + ED_D + 5, 8, DECK_Z))                  # and for the name plate
     tools = [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(x, y - c) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
     tools += [WP("XY", origin=(0, 0, KEY_Z0 - 1)).polyline([(y - c, x) for x, y in seam_outline(KEY_GAP)]).close().extrude(DECK_Z - DECK_T - KEY_Z0 + 1) for c in SEAM]
     tools += [WP("XY", origin=(0, 0, DT_Z)).polyline([(-H + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
     tools += [WP("YZ", origin=(-H - 5, -14, 45)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
     tools += [WP("XZ", origin=(-50, -H + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20)]  # cable exit
+    if not clamp: tools += [WP("XY", origin=(0, 0, NP_G)).polyline([(-NP_X + e * NP_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
     if clamp:
         tools += [WP("XY", origin=(0, 0, ESP_Z)).polyline([(ESP_X + e * ED_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
         uk0, uk1 = B_MID / math.sqrt(2) + OFF_L, B_MAX / math.sqrt(2) + OPEN_MAX + OFF_L
@@ -190,6 +193,25 @@ def esp_clip():
     for e in (-1, 1): c = c.union(box(*sorted((e * i, e * (ESP_E - .2))), ESP_D - 3.3, ESP_D - .1, ESP_TOP - 4, z + 1))
     c = c.union(box(14, ESP_E - .2, 4.3, 10.5, ESP_TOP - 6, z + 1))
     return c.cut(WP("YZ", origin=(12, *ESP_PIN)).circle(LOCK_HOLE / 2).extrude(20))
+def name_text(words, cap, align, x, z):
+    """Raised text on the plate, seen from the front. cap: height of the capitals, x and z: left or right end and baseline."""
+    font = dict(fontPath=FONT, kind="bold", combine=False, halign="left", valign="bottom")
+    up = lambda s, size: WP("XZ", origin=(0, -HALF - .1 - NP_T + .3, 0)).text(s, size, NP_UP + .3, **font).val()
+    h = up("E", 100).BoundingBox(); size = 100 * cap / h.zlen
+    base = up("E", size).BoundingBox().zmin; t = up(words, size); b = t.BoundingBox()
+    return t.translate(cq.Vector(x - (b.xmin if align == "left" else b.xmax), 0, z - base)), b.xlen
+def name_plate(split=False):
+    """In place on the front wall. split: plate and letters apart, to show them in two colours. Slides down into two grooves and rests on their ends."""
+    y = -HALF - .1; p = box(NP_X - NP_W / 2, NP_X + NP_W / 2, y - NP_T, y, NP_Z0, NP_Z1).edges("|Y").fillet(3)
+    for e in (-1, 1): p = p.union(WP("XY", origin=(0, 0, NP_G + GAP)).polyline([(NP_X + e * NP_S + b, -HALF + a) for a, b in dove(ED_N, ED_W, ED_D, over=.2)]).close().extrude(NP_Z1 - NP_G - GAP))
+    pitch = NP_TITLE; block = NP_TITLE + NP_TITLE + 3 * pitch + NP_SMALL; m = (NP_Z1 - NP_Z0 - block) / 2   # same margin on all sides
+    x0, x1 = NP_X - NP_W / 2 + m, NP_X + NP_W / 2 - m; z = NP_Z1 - m - NP_TITLE
+    w = [name_text(s, NP_TITLE, "left", 0, z) for s in TITLE]; gap = (x1 - x0 - sum(v for _, v in w)) / 2; x = x0; solids = []
+    assert gap > 4, f"title too wide: gap {gap:.1f}"
+    for t, v in w: solids += t.translate(cq.Vector(x, 0, 0)).Solids(); x += v + gap      # justified: equal gaps, both ends on the margin
+    for i, s in enumerate(NAMES): solids += name_text(s, NP_SMALL, "right", x1, z - NP_TITLE - NP_SMALL - i * pitch)[0].Solids()
+    if split: return p, cq.Workplane(obj=cq.Compound.makeCompound([s.cut(p.val()) for s in solids]))
+    return cq.Workplane(obj=p.val().fuse(*solids))
 def pod():
     x1 = -HALF - .1; x0 = COL_X - 14; y0, y1 = POD_Y; zt = SHELF_Z; zb = 14.0
     p = box(x1 - 7, x1, y0, y1, zb, zt).union(box(x0, x1, y0, y1, zt - SHELF_T, zt)).union(box(x0, COL_X + 2, SHY - 18, SHY + 18, zt - TEN - 3, zt))
