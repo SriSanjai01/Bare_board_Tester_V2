@@ -20,7 +20,9 @@ def dove(neck, wide, depth, gap=0.0, over=1.0):
     n, w = neck / 2 + gap, wide / 2 + gap
     end = [(depth + gap, -w), (depth + gap, w)] if gap else []
     return [(-over, -n), (0, -n), (depth, -w), *end, (depth, w), (0, n), (-over, n)]
-def lock_pin(length, d=LOCK_D): return disc(0, 0, d / 2 + 1.5, 0, 3).union(WP("XY", origin=(0, 0, 2.9)).circle(d / 2).workplane(offset=length).circle(d / 2 - .25).loft())
+def lock_pin(length, d=LOCK_D):
+    """Tapered: goes in easily and gets tight just before the head touches (holes are 0.2 mm larger than d)."""
+    return disc(0, 0, d / 2 + 1.5, 0, 3).union(WP("XY", origin=(0, 0, 2.9)).circle(d / 2 + .09).workplane(offset=length).circle(d / 2 - .25).loft())
 # ---- arms ----
 def crank(ring):
     """Shaft at the origin, elbow at (L1, 0). ring: height of the spacer under the elbow bearing."""
@@ -121,7 +123,7 @@ def quarter(clamp):
         for e in (-1, 1): q = q.union(box(-NP_X + e * NP_S - 11, -NP_X + e * NP_S + 11, -H, -H + ED_D + 5, 8, DECK_Z))    # and for the name plate
     tools = [seam_tab(c, e, KEY_GAP) for c in SEAM for e in (True, False)] if clamp else []
     tools += [WP("XY", origin=(0, 0, DT_Z)).polyline([(-H + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
-    tools += [WP("YZ", origin=(-H - 5, -14, 45)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
+    tools += [WP("YZ", origin=(-H - 5, -14, 34)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
     tools += [WP("XZ", origin=(-50, -H + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20)]  # cable exit
     if not clamp: tools += [WP("XY", origin=(0, 0, NP_G)).polyline([(-NP_X + e * NP_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
     if clamp:
@@ -132,7 +134,7 @@ def quarter(clamp):
         q = q.union(rail)
         tools.append(to_diag(box(uk0 - KEY_L / 2 - 1, uk1 + KEY_L / 2 + 1, -KEY_W / 2, KEY_W / 2, 50, DECK_Z + 1)))
         tools.append(to_diag(WP("XZ", origin=(CL_U, PL_V0, 0)).polyline(plate_outline(GAP)).close().extrude(-60)))
-        tools.append(to_diag(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(LOCK_HOLE / 2).extrude(20)))
+        tools.append(to_diag(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(THIN_HOLE / 2).extrude(20)))
     q = cq.Workplane(obj=q.val().cut(*[v for h in tools for v in h.solids().vals()]))
     return q if clamp else q.mirror("XZ")
 CL_RACK_BACK = 7.0
@@ -165,7 +167,7 @@ def clamp_plate():
     p = p.cut(box(cx - M_L / 2 - GAP, cx + M_L / 2 + GAP, v - M_W / 2 - GAP, v + M_W / 2 + GAP, PL_Z - 1, PL_Z + PLATE_H + 1))
     for e in (-1, 1): p = p.cut(disc(cx + e * M_HOLES / 2, v, .8, PL_Z - 1, 8))
     p = p.cut(WP('XY', origin=(CL_U, 0, PL_Z - 1)).polyline([(30, PL_V1 - 13), (30, PL_V1 + 1), (12, PL_V1 + 1)]).close().extrude(PLATE_H + 2))   # passes the base wall
-    return p.cut(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(LOCK_HOLE / 2).extrude(30))
+    return p.cut(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(THIN_HOLE / 2).extrude(30))
 
 # ---- corner drives: built at +Y, the other one is its mirror image ----
 COL_X = -SHX - 33.0; TEN = 20.0     # tenon length of the bridge
@@ -181,7 +183,7 @@ def staple():
     return b.cut(WP("YZ", origin=(-30, 0, ST_Z)).circle(ST_PIN / 2 + .1).extrude(60))
 # ESP32 holder, local frame: x along the wall, y = distance in front of the wall, z up
 def to_wall(p): return p.mirror("XZ").translate((ESP_X, -HALF, 0))
-ESP_TOP = ESP_B + ESP_W; ESP_E = ESP_L / 2 + GAP; ESP_PIN = (7.4, ESP_TOP - 2.5)
+ESP_TOP = ESP_B + ESP_W; ESP_E = ESP_L / 2 + GAP; ESP_PIN = (7.4, ESP_TOP - 3.6)
 def esp_tray():
     """The board slides in from above, component side to the wall, pins outwards. Both ends are open for the USB plug."""
     a, o, i, top = .1, ESP_E + 4, ESP_E - 2.8, ESP_TOP + .1; f0, f1 = ESP_D - GAP, ESP_D + ESP_T + GAP; mid = ESP_B + ESP_W / 2
@@ -192,13 +194,13 @@ def esp_tray():
         p = p.union(b(i, o, f0 - 3, 20, ESP_Z + GAP, ESP_B)).union(b(i, o, f0 - 3, f0, ESP_B - 1, ESP_B + 4))   # step under the board, lower back lip
         p = p.cut(b(ESP_E, o + 1, 7.5, 17.5, mid - 7.5, mid + 7.5)).cut(b(ESP_E, o + 1, 10.7, f1, mid - 7.5, top + 1))   # plug window, way in for the USB socket
         p = p.union(WP("XY", origin=(0, 0, ESP_Z + GAP)).polyline([(e * ED_S + y, -x) for x, y in dove(ED_N, ED_W, ED_D, over=.2)]).close().extrude(top - ESP_Z - GAP))
-    return p.cut(WP("YZ", origin=(ESP_E - 1, *ESP_PIN)).circle(LOCK_HOLE / 2).extrude(6))
+    return p.cut(WP("YZ", origin=(ESP_E - 1, *ESP_PIN)).circle(THIN_HOLE / 2).extrude(6))
 def esp_clip():
     """Closes the tray: feet behind the upper corners of the board, held by one lock pin."""
     z = ESP_TOP + .3; i = ESP_E - 2.8; c = box(-ESP_E - 4, ESP_E + 4, 4.3, 20, z, z + 3)
     for e in (-1, 1): c = c.union(box(*sorted((e * i, e * (ESP_E - .2))), ESP_D - 3.3, ESP_D - .1, ESP_TOP - 4, z + 1))
-    c = c.union(box(14, ESP_E - .2, 4.3, 10.5, ESP_TOP - 6, z + 1))
-    return c.cut(WP("YZ", origin=(12, *ESP_PIN)).circle(LOCK_HOLE / 2).extrude(20))
+    c = c.union(box(14, ESP_E - .2, 4.3, 10.5, ESP_TOP - 7.5, z + 1))
+    return c.cut(WP("YZ", origin=(12, *ESP_PIN)).circle(THIN_HOLE / 2).extrude(20))
 def name_text(words, cap, align, x, z):
     """Raised text on the plate, seen from the front. cap: height of the capitals, x and z: left or right end and baseline."""
     font = dict(fontPath=FONT, kind="bold", combine=False, halign="left", valign="bottom")
@@ -218,11 +220,20 @@ def name_plate(split=False):
     for i, s in enumerate(NAMES): solids += name_text(s, NP_SMALL, "right", x1, z - NP_TITLE - NP_SMALL - i * pitch)[0].Solids()
     if split: return p, cq.Workplane(obj=cq.Compound.makeCompound([s.cut(p.val()) for s in solids]))
     return cq.Workplane(obj=p.val().fuse(*solids))
+def wedge_outline(z0, z1, back, gap=0.0):
+    t = lambda z: WG_T + (z - WG_Z0) * WG_S + gap
+    return [(-HALF + back, z0), (-HALF + back, z1), (-HALF - t(z1), z1), (-HALF - t(z0), z0)]
+def wedge():
+    """Tapped in between base wall and drive bracket. Takes the play out of the dovetails, its lip is for pulling it out."""
+    w = WP("XZ", origin=(0, SHY + 11 + WG_W / 2, 0)).polyline(wedge_outline(WG_Z0, WG_Z1, 0)).close().extrude(WG_W)
+    return w.union(box(-HALF - 1, -HALF + 5, SHY + 11 - WG_W / 2, SHY + 11 + WG_W / 2, WG_Z1 - 3, WG_Z1))
 def pod():
-    x1 = -HALF - .1; x0 = COL_X - 14; y0, y1 = POD_Y; zt = SHELF_Z; zb = 14.0
+    x1 = -HALF - .1 - POD_OUT; x0 = COL_X - 14; y0, y1 = POD_Y; zt = SHELF_Z; zb = 14.0
     p = box(x1 - 7, x1, y0, y1, zb, zt).union(box(x0, x1, y0, y1, zt - SHELF_T, zt)).union(box(x0, COL_X + 2, SHY - 18, SHY + 18, zt - TEN - 3, zt))
     for y in (y0, y1 - 5): p = p.union(WP("XZ", origin=(0, y + 5, 0)).polyline([(x1, zb), (x1, zt), (x0, zt), (x0, zt - SHELF_T)]).close().extrude(5))
-    for y in POD_DT: p = p.union(WP("XY", origin=(0, 0, DT_Z + GAP)).polyline([(-HALF + a, y + b) for a, b in dove(DT_N, DT_W, DT_D)]).close().extrude(zt - DT_Z - GAP))
+    for y in (y0, y1 - LEG): p = p.union(box(x0, x0 + LEG, y, y + LEG, LEG_Z, zt))        # legs: the motor stands on the table
+    for y in POD_DT: p = p.union(WP("XY", origin=(0, 0, DT_Z + GAP)).polyline([(-HALF - POD_OUT + a, y + b) for a, b in dove(DT_N, DT_W, DT_D)]).close().extrude(zt - DT_Z - GAP))
+    p = p.cut(WP("XZ", origin=(0, SHY + 11 + WG_W / 2 + GAP, 0)).polyline(wedge_outline(34, zt + 1, 5, .02)).close().extrude(WG_W + 2 * GAP))   # room for the wedge
     by0 = SHY - S_SHAFT; p = p.cut(box(-SHX - S_W / 2 - GAP, -SHX + S_W / 2 + GAP, by0 - GAP, by0 + S_L + GAP, zt - 10, zt + 1))
     for y in STAPLE_Y:
         for e in (-1, 1): p = p.cut(box(*sorted((-SHX + e * (ST_IN - GAP), -SHX + e * (ST_IN + ST_LEG + GAP))), y - ST_Y / 2 - GAP, y + ST_Y / 2 + GAP, zt - 10, zt + 1))

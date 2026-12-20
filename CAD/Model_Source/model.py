@@ -27,7 +27,7 @@ def printed(name, p, color, group):
 def bought(name, p, color, group): add_part(name, p, color=color, alpha=1, role="reference", group=group)
 
 crank_r, crank_f, rear, front = P.crank(1.5), P.crank(2.0), P.rear_follower(), P.front_follower()
-head, cap, slider, pod, bridge = P.head(), P.cap(), P.slider(), P.pod(), P.bridge()
+head, cap, slider, pod, bridge, wedge = P.head(), P.cap(), P.slider(), P.pod(), P.bridge(), P.wedge()
 SMALL = BOARD < B_MID; OFF = OFF_S if SMALL else OFF_L
 qa, qb, jaw, rack, plate = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate()
 brg, ebrg, mg995, mg90s = Q.bearing(), Q.bearing(EB_D, EB_H, EB_B), Q.mg995(), Q.mg90s()
@@ -51,7 +51,7 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
     printed(f"{side} {'small' if SMALL else 'large'} jaw", t(jaw.translate((-c, -c, 0))), GREEN, gc)
     printed(f"{side} clamp rack", t(P.to_diag(rack.translate((shift + CL_U, 0, 0)))), ORANGE, gc)
     q = P.uv(shift + CL_U + P.KEY_PIN, 0); printed(f"{side} jaw pin", t(P.lock_pin(7).rotate((0, 0, 0), (1, 0, 0), 180).translate((*q, SEAT_Z - .4 + 3))), GREY, gc)
-    printed(f"{side} clamp plate pin", t(P.to_diag(P.lock_pin(14).rotate((0, 0, 0), (0, 1, 0), 90).translate((CL_U - PLATE_U - 11, P.PL_PIN, P.PL_Z + PLATE_H / 2)))), GREY, gc)
+    printed(f"{side} clamp plate pin", t(P.to_diag(P.lock_pin(14, THIN_D).rotate((0, 0, 0), (0, 1, 0), 90).translate((CL_U - PLATE_U - 11, P.PL_PIN, P.PL_Z + PLATE_H / 2)))), GREY, gc)
     printed(f"{side} clamp pinion", t(P.to_diag(pinion)), ORANGE, gc)
     printed(f"{side} clamp servo plate", t(P.to_diag(plate)), BLUE, gc)
     bought(f"{side} clamp horn", t(P.to_diag(Q.small_horn(M_CL_ARM).rotate(*Z, math.degrees(shift / CL_R)).translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), METAL, gc)
@@ -61,6 +61,7 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
         m = (lambda p: p) if s == 1 else (lambda p: p.mirror("XZ")); gd = f"{side} {n} drive"
         printed(f"{side} {n} drive bracket", arm(m(pod)), BLUE, gd); printed(f"{side} {n} shoulder bridge", arm(m(bridge)), BLUE, gd)
         printed(f"{side} {n} bridge pin", arm(m(P.lock_pin(15).rotate((0, 0, 0), (0, 1, 0), 90).translate((P.COL_X - 14 - 3, SHY, SHELF_Z - P.TEN / 2)))), GREY, gd)
+        printed(f"{side} {n} bracket wedge", arm(m(wedge)), GREEN, gd)
         for i, (y, turned) in enumerate(zip(P.STAPLE_Y, (0, 180))):
             printed(f"{side} {n} motor staple {i + 1}", arm(m(P.staple().rotate(*Z, turned).translate((-SHX, y, 0)))), GREEN, gd)
             printed(f"{side} {n} staple pin {i + 1}", arm(m(P.staple_pin().rotate((0, 0, 0), (0, 1, 0), -90).translate((-SHX + ST_IN + ST_LEG + 3.2, y, P.ST_Z)))), GREY, gd)
@@ -87,7 +88,7 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
         add_part(f"{side} {n} nut", t(Nut("ISO 4032", nut, at=spot(inhead(q), HEAD_Z), direction="+Z")), group=gh)
 # controller on the front wall
 printed("ESP32 tray", P.to_wall(P.esp_tray()), BLUE, "Controller"); printed("ESP32 clip", P.to_wall(P.esp_clip()), GREEN, "Controller")
-printed("ESP32 clip pin", P.to_wall(P.lock_pin(14).rotate((0, 0, 0), (0, 1, 0), -90).translate((P.ESP_E + 4 + 3, *P.ESP_PIN))), GREY, "Controller")
+printed("ESP32 clip pin", P.to_wall(P.lock_pin(14, THIN_D).rotate((0, 0, 0), (0, 1, 0), -90).translate((P.ESP_E + 4 + 3, *P.ESP_PIN))), GREY, "Controller")
 bought("ESP32 DevKit V1", P.to_wall(Q.esp32()), DARK, "Controller")
 # name plate on the front wall
 plate_only, letters = P.name_plate(split=True)            # one printed piece, shown in two colours

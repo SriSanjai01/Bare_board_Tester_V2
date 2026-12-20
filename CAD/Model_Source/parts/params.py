@@ -9,10 +9,14 @@ BED = (220, 220, 250)
 BASE = 300.0; HALF = BASE / 2; DECK_T = 6.0; WALL = 5.0; DECK_Z = 76.0; FLANGE = 6.0; FLANGE_H = 12.0
 # groove joints: dovetails for fixed parts, printed lock pins, no nuts
 DT_N, DT_W, DT_D = 12.0, 18.0, 6.0                    # drive bracket on the base: neck, width, depth
+POD_OUT = 0.35                                       # the wedge pushes the bracket this far out, until its dovetails are tight
+WG_W, WG_Z0, WG_Z1, WG_T, WG_S = 20.0, 46.0, 84.0, 1.6, 1 / 12   # wedge: width, lower and upper end, thickness at the lower end, slope
+LEG, LEG_Z = 8.0, 0.2                                # legs under the outer end of the drive brackets
 DT_Z = 20.0                                          # bottom stop of that groove
 KEY_N, KEY_W2, KEY_D, KEY_GAP, KEY_Z0 = 8.0, 14.0, 8.0, 0.15, 44.0   # puzzle tabs between the base quarters
 HT_N, HT_W, HT_D = 5.0, 9.0, 3.0                      # probe head on the follower
 LOCK_D, LOCK_HOLE = 5.0, 5.2                         # printed lock pins
+THIN_D, THIN_HOLE = 4.0, 4.2                         # thinner pins where the part is only 6 mm thick
 # board
 BOARD_T = 1.6; SEAT_Z = DECK_Z + 8.0; BOARD_Z = SEAT_Z + BOARD_T
 # ESP32 DevKit V1, 30 pins. No maker drawing: sizes from sellers and users, measure yours
@@ -23,7 +27,7 @@ ESP_D, ESP_B = 14.0, 26.0                            # back of the circuit board
 # name plate on the right half of the front wall, golden ratio: title / names = line pitch / names = 1.618
 PHI = (1 + math.sqrt(5)) / 2
 NP_W, NP_T, NP_X, NP_Z0, NP_Z1 = 136.0, 4.0, 78.0, 2.0, 75.0   # width, thickness, centre, underside, top
-NP_S, NP_G, NP_UP = 45.0, 20.0, 1.5                  # dovetails from the centre, bottom stop of their grooves, height of the letters
+NP_S, NP_G, NP_UP = 47.0, 20.0, 1.5                  # dovetails from the centre, bottom stop of their grooves, height of the letters
 NP_TITLE = 9.0; NP_SMALL = NP_TITLE / PHI             # height of the capitals
 TITLE = ("BARE", "BOARD", "TESTER")
 NAMES = ("Sri Sanjai A (3rd yr ECE)", "Vinith M K (3rd yr EEE)", "Tejhaswini B S (3rd yr ECE)", "Dinesh P (3rd yr ECE)")
@@ -55,7 +59,7 @@ SERVO_Z = Z0 - HORN_Z; SHELF_Z = SERVO_Z + S_EAR_Z; SHELF_T = 6.0
 # MG90S, maker's table (towerpro.com.tw, A to F): height 32.5, length 22.8, case 28.4, width 12.4, over ears 32.1, ears at 18.5
 M_TOP, M_L, M_CASE, M_W, M_EARL, M_EAR = 32.5, 22.8, 28.4, 12.4, 32.1, 18.5
 M_EAR_T, M_SHAFT, M_HOLES = 2.5, 5.9, 28.2             # read from the drawings
-M_HUB, M_ARM_W, M_ARM_L = 7.2, 5.0, 11.0               # supplied horn: hub, arm width, length after trimming both arms
+M_HUB, M_ARM_W, M_ARM_L = 7.2, 5.0, 10.0               # supplied horn: hub, arm width, length after trimming both arms
 M_ARM_0, M_ARM_1 = 5.9, 7.1                            # arm plate above the case top
 M_CL_ARM = 18.0                                        # the same horn trimmed for the larger clamp gear
 CASE_Y = 9.0                                           # case top of the lift servo beside the gear
