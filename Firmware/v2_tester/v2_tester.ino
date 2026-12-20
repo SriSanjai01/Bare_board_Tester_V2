@@ -266,11 +266,11 @@ bool touching() {   // is there a connection between the two tips
 bool runOne(Test &t) {   // false = stopped or failed
   Pt l, r;
   const char *why = choosePads(pads[t.a].p, pads[t.b].p, l, r);
-  if (why) { t.result = SKIPPED; t.reason = why; return true; }
+  if (why) { t.result = TEST_SKIPPED; t.reason = why; return true; }
   if (!moveProbes(false) || !goTo(l, r) || !waitMs(SETTLE_MS) || !moveProbes(true) || !waitMs(SETTLE_MS)) return false;
   t.connected = touching();
   if (!moveProbes(false)) return false;
-  t.result = t.connected == t.expectConnected ? PASS : FAIL;   // connected but should not be = short, the other way round = open
+  t.result = t.connected == t.expectConnected ? TEST_GOOD : TEST_BAD;   // connected but should not be = short, the other way round = open
   return true;
 }
 
@@ -420,7 +420,7 @@ void cmdLoad(JsonDocument &m) {
     for (JsonArray o : m["tests"].as<JsonArray>()) {
       int i = o[0] | -1, j = o[1] | -1;
       if (i < 0 || j < 0 || i >= (int)list.size() || j >= (int)list.size() || made.size() >= MAX_TESTS) return fail("the test list is wrong");
-      made.push_back({ (uint16_t)i, (uint16_t)j, (o[2] | 0) == 1, false, NOT_RUN, nullptr });
+      made.push_back({ (uint16_t)i, (uint16_t)j, (o[2] | 0) == 1, false, TEST_WAITING, nullptr });
       if (made.back().expectConnected) plan.opens++; else plan.shorts++;
     }
   } else if (!makePlan(list, turn, (m["all"] | 0) ? 0 : NEAR_MM, MAX_TESTS, made, plan)) return fail("more than 1500 tests: choose nearby nets only");

@@ -7,7 +7,7 @@
 
 struct Pad { Pt p; int net; };   // position from the centre of the board, as it lies in the clamp
 struct Test { uint16_t a, b; bool expectConnected, connected; uint8_t result; const char *reason; };   // a, b: numbers of the pads
-enum { NOT_RUN, PASS, FAIL, SKIPPED };
+enum { TEST_WAITING, TEST_GOOD, TEST_BAD, TEST_SKIPPED };
 
 struct Plan { int opens, shorts, opensLeft, shortsLeft; };   // left = cannot be reached in this or an earlier position
 
@@ -43,7 +43,7 @@ inline bool makePlan(const std::vector<Pad> &pads, int turn, float nearMm, size_
           if (same) group[root(j)] = root(i); else todo[two(i, j)] = false;
           if (t < turn) continue;
           if (out.size() >= maxTests) return false;
-          out.push_back({ (uint16_t)i, (uint16_t)j, same == 1, false, NOT_RUN, nullptr });
+          out.push_back({ (uint16_t)i, (uint16_t)j, same == 1, false, TEST_WAITING, nullptr });
           if (same) plan.opens++; else plan.shorts++;
         }
   }
