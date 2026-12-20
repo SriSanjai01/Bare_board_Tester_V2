@@ -92,9 +92,9 @@ def lift_pinion(down=0.0):
 DIAG = 225.0
 def to_diag(p): return p.rotate((0, 0, 0), (0, 0, 1), DIAG)
 def uv(u, v): return polar(math.hypot(u, v), DIAG + math.degrees(math.atan2(v, u)))
-POD_Y = (SHY - 23, SHY + 45); POD_DT = (SHY - 11, SHY + 33); SEAM = (22.0, 85.0, 137.5)
+POD_Y = (SHY - 23, SHY + 45); POD_DT = (SHY - 11, SHY + 33); SEAM = (22.0, 85.0, 134.0)
 PL_Z = CL_SERVO_TOP - (M_CASE - M_EAR - M_EAR_T)       # underside of the clamp servo plate = servo ears
-PL_V0, PL_V1, PL_PIN = 14.0, 46.0, 40.0
+PL_V0, PL_V1, PL_PIN = 14.0, 44.0, 39.0
 def plate_outline(gap=0.0):
     e, zm = PLATE_U + gap, PL_Z + PLATE_H / 2
     return [(-e, PL_Z - gap), (e, PL_Z - gap), (e + PLATE_V, zm), (e, PL_Z + PLATE_H + gap), (-e, PL_Z + PLATE_H + gap), (-e - PLATE_V, zm)]
@@ -107,27 +107,67 @@ def seam_tab(c, along_x, gap=0.0):
     t = t.cut(WP("XZ", origin=(0, -c + 20, 0)).polyline([(0, zt), (12, zt - 12), (12, zt + 1), (0, zt + 1)]).close().extrude(40))
     if s < 0: t = t.mirror("YZ")
     return t if along_x else t.mirror(cq.Vector(1, -1, 0).toTuple(), (0, 0, 0))
+SWAP = lambda p: p.mirror((1, -1, 0), (0, 0, 0))         # a side along y <-> a side along x
+DECK_U = DECK_Z - DECK_T                                # underside of the deck = top of the walls
+def wall_tab(s, depth, gap=0.0):
+    """Vertical dovetail from a wall into the deck block. gap = 0: the tab, drawn where the wedge holds it."""
+    out, top, z0 = (0, DECK_U + GAP, KEY_Z0 - 1) if gap else (W_OUT, DECK_U, KEY_Z0)
+    x = -HALF + depth - out
+    t = WP("XY", origin=(0, 0, z0)).polyline([(x + a, b - s) for a, b in dove(KEY_N, KEY_W2, KEY_D, gap)]).close().extrude(top - z0)
+    return t.cut(WP("XZ", origin=(0, 20 - s, 0)).polyline([(x, top), (x + 12, top - 12), (x + 12, top + 1), (x, top + 1)]).close().extrude(40))
+def wall_blocks(tabs, wedge, joined):
+    """Blocks under the deck that take the tabs of one wall and hold its wedge."""
+    b = lambda s0, s1, d: box(-HALF + d + .1, -HALF + d + 12, -s1, -s0, KEY_Z0, DECK_Z - 1)
+    w, d = wedge
+    if joined: r = b(min(s for s, e in tabs if e == d) - 10.5, max(s for s, e in tabs if e == d) + 10.5, d)
+    else: r = b(w - 11, w + 11, d)
+    for s, e in tabs:
+        if not (joined and e == d): r = r.union(b(s - 10.5, s + 10.5, e))
+    return r
+def wall_body(s0, s1, tabs, wedge, pads):
+    """One wall standing at x = -HALF, from s0 to s1 along -y."""
+    H = HALF; w = box(-H, -H + WALL, -s1, -s0, 0, DECK_U)
+    for a, b, d in pads: w = w.union(box(-H, -H + d, -b, -a, 8, DECK_U))
+    for t in tabs: w = w.union(wall_tab(*t))
+    s, d = wedge; f = -H + d + .1; t = lambda z: f - WG_T - (68 - z) * WG_S - .02     # sloped recess for the wedge
+    return w.cut(WP("XZ", origin=(0, -s + WG_W / 2 + GAP, 0)).polyline([(-H + d + 2, -1), (-H + d + 2, DECK_U + 1), (t(DECK_U + 1), DECK_U + 1), (t(26), 26), (t(26), -1)]).close().extrude(WG_W + 2 * GAP))
+def wall_wedge(s, depth):
+    """The bracket wedge again, upside down: pushed in from below between deck block and wall."""
+    return wedge().translate((HALF, -SHY - 11, 0)).rotate((0, 0, 0), (1, 0, 0), 180).translate((-HALF + depth + .1, -s, 68 + WG_Z0))
+def pod_grooves(): return [WP("XY", origin=(0, 0, DT_Z)).polyline([(-HALF + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
+def end_grooves(clamp):
+    c, d, z = (-ESP_X, ED_S, ESP_Z) if clamp else (NP_X, NP_S, NP_G)
+    return [WP("XY", origin=(0, 0, z)).polyline([(e * d - c + b, -HALF + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
+def cut_all(p, tools): return cq.Workplane(obj=p.val().cut(*[v for h in tools for v in h.solids().vals()]))
+def side_wall(clamp):
+    """Wall of a motor bracket. clamp: the one at the front left, else its mirror image at the back left."""
+    w = wall_body(.1, HALF, WX_TABS, WX_WEDGE, WX_PADS)
+    lead = WP("YZ", origin=(-HALF - 5, -14, 34)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)     # servo lead
+    w = cut_all(w, pod_grooves() + [lead])
+    return w if clamp else w.mirror("XZ")
+def end_wall(clamp):
+    """clamp: short wall with the ESP32 grooves (front left). Else the long wall with the name plate grooves (back left, reaches over the middle)."""
+    c = HALF - WALL - .1
+    if clamp: w = SWAP(wall_body(W_SPLIT + .1, c, WE_TABS, WE_WEDGE, WE_PADS)).union(box(-72, -57, -HALF + WALL + .1, -HALF + 9, 8, DECK_U))   # lip behind the long wall
+    else: w = SWAP(wall_body(-W_SPLIT + .1, c, WN_TABS, WN_WEDGE, WN_PADS))
+    tools = end_grooves(clamp)
+    if not clamp: tools.append(WP("XZ", origin=(44, -HALF + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20))   # cable exit
+    w = cut_all(w, tools)
+    return w if clamp else w.mirror("XZ")
 def quarter(clamp):
-    """Front left quarter (x < 0, y < 0) with the clamp slot, or the back left one (y > 0) without it."""
-    H = HALF; g = .1; inside = box(-H, -g, -H, -g, 0, DECK_Z)
-    q = box(-H, -g, -H, -g, DECK_Z - DECK_T, DECK_Z)
-    q = q.union(box(-H, -H + WALL, -H, -g, 0, DECK_Z)).union(box(-H, -g, -H, -H + WALL, 0, DECK_Z))
-    q = q.union(box(-FLANGE, -g, -H, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z)).union(box(-H, -g, -FLANGE, -g, DECK_Z - DECK_T - FLANGE_H, DECK_Z))
+    """Quarter of the deck, front left (x < 0, y < 0) with the clamp slot, or the back left one (y > 0) without it. The walls slide in from below."""
+    H = HALF; g = .1; inside = box(-H + WALL + .1, -g, -H + WALL + .1, -g, 0, DECK_Z)
+    q = box(-H, -g, -H, -g, DECK_U, DECK_Z)
+    q = q.union(box(-FLANGE, -g, -H, -g, DECK_U - FLANGE_H, DECK_Z).intersect(inside)).union(box(-H, -g, -FLANGE, -g, DECK_U - FLANGE_H, DECK_Z).intersect(inside))
     d, w = (13, 10.5) if clamp else (FLANGE, 9)             # deep blocks around the pockets, thin ones behind the tabs
     for c in SEAM:
         q = q.union(box(-d, -g, -c - w, -c + w, KEY_Z0, DECK_Z - 1).intersect(inside)).union(box(-c - w, -c + w, -d, -g, KEY_Z0, DECK_Z - 1).intersect(inside))
         if not clamp: q = q.union(seam_tab(c, True)).union(seam_tab(c, False))
-    q = q.union(box(-H, -H + DT_D + 5, -POD_Y[1], -POD_Y[0], 8, DECK_Z))                                        # thick wall behind the grooves
-    if clamp: q = q.union(box(ESP_X - 30, ESP_X + 30, -H, -H + ED_D + 5, 8, DECK_Z))                             # the same for the ESP32 tray
-    else:
-        for e in (-1, 1): q = q.union(box(-NP_X + e * NP_S - 11, -NP_X + e * NP_S + 11, -H, -H + ED_D + 5, 8, DECK_Z))    # and for the name plate
+    end = (WE_TABS, WE_WEDGE, True) if clamp else (WN_TABS, WN_WEDGE, False)
+    q = q.union(wall_blocks(WX_TABS, WX_WEDGE, True)).union(SWAP(wall_blocks(*end)))
     tools = [seam_tab(c, e, KEY_GAP) for c in SEAM for e in (True, False)] if clamp else []
-    tools += [WP("XY", origin=(0, 0, DT_Z)).polyline([(-H + x, y - c) for x, y in dove(DT_N, DT_W, DT_D, GAP)]).close().extrude(100) for c in POD_DT]
-    tools += [WP("YZ", origin=(-H - 5, -14, 34)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)]       # servo lead
-    tools += [WP("XZ", origin=(-50, -H + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20)]  # cable exit
-    if not clamp: tools += [WP("XY", origin=(0, 0, NP_G)).polyline([(-NP_X + e * NP_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
+    tools += pod_grooves() + end_grooves(clamp) + [wall_tab(*t, KEY_GAP) for t in WX_TABS] + [SWAP(wall_tab(*t, KEY_GAP)) for t in end[0]]
     if clamp:
-        tools += [WP("XY", origin=(0, 0, ESP_Z)).polyline([(ESP_X + e * ED_S + b, -H + a) for a, b in dove(ED_N, ED_W, ED_D, GAP)]).close().extrude(100) for e in (-1, 1)]
         uk0, uk1 = B_MID / math.sqrt(2) + OFF_L, B_MAX / math.sqrt(2) + OPEN_MAX + OFF_L
         rail = to_diag(box(uk0 - 22, uk1 + 24, -12, -CL_RACK_BACK - FIT, RACK_TOP - RACK_T, DECK_Z - 1))
         for e in (-1, 1): rail = rail.union(to_diag(box(*sorted((CL_U + e * (PLATE_U + .2), CL_U + e * (PLATE_U + 8))), PL_V0 - 3, PL_V1 + 2, PL_Z - 3, DECK_Z - 1)))
@@ -135,7 +175,7 @@ def quarter(clamp):
         tools.append(to_diag(box(uk0 - KEY_L / 2 - 1, uk1 + KEY_L / 2 + 1, -KEY_W / 2, KEY_W / 2, 50, DECK_Z + 1)))
         tools.append(to_diag(WP("XZ", origin=(CL_U, PL_V0, 0)).polyline(plate_outline(GAP)).close().extrude(-60)))
         tools.append(to_diag(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(THIN_HOLE / 2).extrude(20)))
-    q = cq.Workplane(obj=q.val().cut(*[v for h in tools for v in h.solids().vals()]))
+    q = cut_all(q, tools)
     return q if clamp else q.mirror("XZ")
 CL_RACK_BACK = 7.0
 KEY_PIN = 12.0                                            # lock pin of the jaw, outside the board

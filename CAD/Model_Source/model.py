@@ -31,6 +31,7 @@ head, cap, slider, pod, bridge, wedge = P.head(), P.cap(), P.slider(), P.pod(), 
 SMALL = BOARD < B_MID; OFF = OFF_S if SMALL else OFF_L
 qa, qb, jaw, rack, plate = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate()
 brg, ebrg, mg995, mg90s = Q.bearing(), Q.bearing(EB_D, EB_H, EB_B), Q.mg995(), Q.mg90s()
+SIDE, END = {c: P.side_wall(c) for c in (True, False)}, {c: P.end_wall(c) for c in (True, False)}
 shift = BOARD / math.sqrt(2) + OPEN + OFF - CL_U
 pinion = P.clamp_pinion(shift)
 
@@ -46,7 +47,11 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
     arm = lambda p, a=0, at=(0, 0): t(put(p, a, at).mirror("XZ"))   # arm design frame -> machine
     spot = lambda q, z: (q[0], -q[1], z)                  # same for a point (screws are built in place)
     # base and clamp
-    printed(f"{side} base quarter with slot", t(qa), GREY, "Base"); printed(f"{side} base quarter plain", t(qb), GREY, "Base")
+    printed(f"{side} deck with slot", t(qa), GREY, "Base"); printed(f"{side} deck plain", t(qb), GREY, "Base")
+    for nm, cl in (("front", True), ("back", False)):      # walls that slide into the deck
+        m = (lambda p: p) if cl else (lambda p: p.mirror("XZ")); e, en = (WE_WEDGE, "short") if cl else (WN_WEDGE, "long")
+        printed(f"{side} {nm} side wall", t(SIDE[cl]), GREY, "Base"); printed(f"{side} {en} end wall", t(END[cl]), GREY, "Base")
+        printed(f"{side} {nm} side wall wedge", t(m(P.wall_wedge(*WX_WEDGE))), GREEN, "Base"); printed(f"{side} {en} end wall wedge", t(m(P.SWAP(P.wall_wedge(*e)))), GREEN, "Base")
     c = BOARD / 2 + OPEN / math.sqrt(2); gc = f"{side} clamp"
     printed(f"{side} {'small' if SMALL else 'large'} jaw", t(jaw.translate((-c, -c, 0))), GREEN, gc)
     printed(f"{side} clamp rack", t(P.to_diag(rack.translate((shift + CL_U, 0, 0)))), ORANGE, gc)

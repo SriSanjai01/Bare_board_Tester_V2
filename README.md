@@ -14,17 +14,21 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 
 ## 1. Print
 
-29 files, 72 pieces, about 1.6 to 2.4 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 166 mm.
+33 files, 88 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
 
-**Print one each of these first to test the fit:** `base_quarter_with_slot`, `base_quarter_plain`, `drive_bracket_A`, `bracket_wedge`, `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
+**Print one each of these first to test the fit:** `deck_with_slot`, `side_wall_front`, `drive_bracket_A`, `wedge`, `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
 | File | Pieces | Size (mm) | Note |
 |---|---|---|---|
-| [`base_quarter_with_slot`](3D_Print_STL/base_quarter_with_slot_x2.stl) | 2 | 150 x 150 x 76 | already upside down |
-| [`base_quarter_plain`](3D_Print_STL/base_quarter_plain_x2.stl) | 2 | 158 x 158 x 76 |  |
+| [`deck_with_slot`](3D_Print_STL/deck_with_slot_x2.stl) | 2 | 150 x 150 x 32 | upside down |
+| [`deck_plain`](3D_Print_STL/deck_plain_x2.stl) | 2 | 158 x 158 x 32 | upside down |
+| [`side_wall_front`](3D_Print_STL/side_wall_front_x2.stl) | 2 | 19 x 150 x 70 | upside down, use a brim |
+| [`side_wall_back`](3D_Print_STL/side_wall_back_x2.stl) | 2 | 19 x 150 x 70 | upside down, use a brim |
+| [`end_wall_short`](3D_Print_STL/end_wall_short_x2.stl) | 2 | 88 x 17 x 70 | upside down, use a brim |
+| [`end_wall_long`](3D_Print_STL/end_wall_long_x2.stl) | 2 | 210 x 17 x 70 | upside down, use a brim |
+| [`wedge`](3D_Print_STL/wedge_x12.stl) | 12 | 10 x 38 x 20 |  |
 | [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 86 |  |
 | [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 86 |  |
-| [`bracket_wedge`](3D_Print_STL/bracket_wedge_x4.stl) | 4 | 10 x 38 x 20 |  |
 | [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 59 x 79 x 28 |  |
 | [`steering_crank`](3D_Print_STL/steering_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
 | [`second_crank`](3D_Print_STL/second_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
@@ -36,7 +40,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | [`lift_pinion`](3D_Print_STL/lift_pinion_x2.stl) | 2 | 18 x 18 x 11 |  |
 | [`clamp_rack`](3D_Print_STL/clamp_rack_x2.stl) | 2 | 61 x 16 x 19 |  |
 | [`clamp_pinion`](3D_Print_STL/clamp_pinion_x2.stl) | 2 | 42 x 42 x 6 |  |
-| [`clamp_servo_plate`](3D_Print_STL/clamp_servo_plate_x2.stl) | 2 | 54 x 32 x 6 |  |
+| [`clamp_servo_plate`](3D_Print_STL/clamp_servo_plate_x2.stl) | 2 | 54 x 30 x 6 |  |
 | [`large_jaw_100-160mm`](3D_Print_STL/large_jaw_100-160mm_x2.stl) | 2 | 109 x 109 x 11 |  |
 | [`small_jaw_60-100mm`](3D_Print_STL/small_jaw_60-100mm_x2.stl) | 2 | 98 x 98 x 11 |  |
 | [`pin_jaw`](3D_Print_STL/pin_jaw_x2.stl) | 2 | 8 x 8 x 10 |  |
@@ -80,7 +84,9 @@ Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put 
 
 ## 4. Assemble
 
-The four base quarters join with puzzle tabs: put both plain quarters on the table, then lower the two slot quarters onto them. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
+![Base in three steps](Images/base_steps.png)
+
+The base is put together upside down: join the 4 decks with their puzzle tabs, push the 8 walls in until they stop, then push a wedge behind each wall, thick end out, until it is tight. All 12 wedges are the same part. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
 
 ![Motor bracket in three steps](Images/bracket_steps.png)
 
