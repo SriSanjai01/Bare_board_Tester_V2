@@ -322,9 +322,11 @@ def pod():
         for e in (-1, 1): p = p.cut(box(*sorted((-SHX + e * (ST_IN - GAP), -SHX + e * (ST_IN + ST_LEG + GAP))), y - ST_Y / 2 - GAP, y + ST_Y / 2 + GAP, zt - 10, zt + 1))
     p = p.cut(box(COL_X - 10 - GAP, COL_X - 2 + GAP, SHY - 14 - GAP, SHY + 14 + GAP, zt - 40, zt + 1))
     return p.cut(WP("YZ", origin=(x0 - 1, SHY, zt - TEN / 2)).circle(LOCK_HOLE / 2).extrude(20))
-# angle sensor over the crank stub: the AS5600 board slides in chip down from the back, two pins keep it there
-SEN_PB = STUB_TOP + SEN_AIR + SEN_CHIP; SEN_PT = SEN_PB + SEN_T; SEN_TOP = SEN_PT + GAP + 2.0
-SEN_HW = SEN_W / 2 + GAP; SEN_PIN_X, SEN_PIN_Y = -SEN_HW - 2.3, SEN_HW - 1.5
+# angle sensor over the crank stub: the AS5600 module drops in from above, chip side DOWN, into an open pocket.
+# The pocket walls centre it over the shaft; it rests on four small rings round its corner holes, four pegs go through
+# the holes, a drop of hot glue on each peg keeps it. The wires leave upwards and out through a notch in the outer wall.
+SEN_PB = STUB_TOP + SEN_AIR + SEN_CHIP; SEN_PT = SEN_PB + SEN_T; SEN_TOP = SEN_PT + 0.6
+SEN_HW = SEN_W / 2 + GAP; SEN_HP = SEN_HOLE_PITCH / 2
 def bridge():
     """Carries the upper shoulder bearing and the angle sensor. Its tenon drops into the bracket, one lock pin."""
     z1 = TOP_BRG + 9; za = TOP_BRG
@@ -335,7 +337,10 @@ def bridge():
     front = disc(-SHX, SHY, SEN_HW * 1.414 + 1.2, z1 - 1, SEN_TOP - z1 + 1).intersect(box(-SHX - 1, -SHX + 40, SHY - 40, SHY + 40, 0, 300))   # round towards the arms
     b = b.union(back).union(front)
     b = b.cut(disc(-SHX, SHY, EB_SEAT / 2, za - 1, EB_H + 1)).cut(disc(-SHX, SHY, 8, za - 1, SEN_PB - za + 1))
-    b = b.cut(box(-SHX - 40, -SHX + SEN_HW, SHY - SEN_HW, SHY + SEN_HW, SEN_PB - .1, SEN_PT + GAP))                    # slot for the board
-    b = b.cut(box(-SHX - 40, -SHX + SEN_HW - 1.5, SHY - SEN_HW + 1.5, SHY + SEN_HW - 1.5, z1, SEN_PB))                 # room for its parts underneath
-    for e in (-1, 1): b = b.cut(disc(-SHX + SEN_PIN_X, SHY + e * SEN_PIN_Y, THIN_HOLE / 2, SEN_PB - 3, 20))
+    b = b.cut(box(-SHX - SEN_HW, -SHX + SEN_HW, SHY - SEN_HW, SHY + SEN_HW, SEN_PB - SEN_UNDER, SEN_TOP + 1))               # open pocket: board and the room under it
+    for ex in (-1, 1):
+        for ey in (-1, 1):                                                                                                # corner rests and pegs
+            b = b.union(disc(-SHX + ex * SEN_HP, SHY + ey * SEN_HP, 2.7, SEN_PB - SEN_UNDER - .1, SEN_UNDER + .1))
+            b = b.union(disc(-SHX + ex * SEN_HP, SHY + ey * SEN_HP, SEN_PEG_D / 2, SEN_PB, SEN_T - .3))
+    b = b.cut(box(-SHX - SEN_HW - 9, -SHX - SEN_HW + .1, SHY - 4.5, SHY + 4.5, SEN_PB, SEN_TOP + 1))                      # wire notch in the outer wall
     return b.cut(WP("YZ", origin=(COL_X - 20, SHY, SHELF_Z - TEN / 2)).circle(LOCK_HOLE / 2).extrude(30))

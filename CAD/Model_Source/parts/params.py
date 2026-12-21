@@ -92,6 +92,8 @@ PLATE_U, PLATE_V, PLATE_H = 23.8, 3.0, 6.0  # sliding servo plate: half width, e
 TIP_GAP, LINE_GAP, FAR = 15.0, 2.0, 35.0     # safe positions: tips 15 mm apart and each 2 mm from the diagonal, or tips 35 mm apart
 # position sensing (sizes from seller listings, they vary: measure yours)
 MAG_D, MAG_H = 6.0, 2.5                     # diametric magnet of the AS5600, pressed and glued into the top of each crank stub
-SEN_W, SEN_T, SEN_CHIP, SEN_AIR = 23.0, 1.6, 1.8, 1.5   # AS5600 board (square), its thickness, chip height under it, air gap chip to magnet
+SEN_W, SEN_T, SEN_CHIP, SEN_AIR = 23.0, 1.6, 1.8, 1.5   # common white AS5600 module: 23 x 23 mm board, thickness, SOIC-8 chip height, air gap chip to magnet
+SEN_HOLE_PITCH, SEN_PEG_D = 17.0, 2.6        # its four corner holes (17 mm apart, 3.0-3.7 mm on different makers' boards); printed pegs fit any of them
+SEN_UNDER = 2.0                              # room under the board for the chip side parts and the header solder tails
 OPT_L, OPT_W, OPT_H, OPT_SLOT = 13.0, 6.3, 10.0, 5.0    # ITR9608 slot sensor: across the slot, along it, height, slot width
 PR_TRAVEL = 2.5                             # the receptacle floats this far up in the slider: the touch stroke

@@ -74,7 +74,6 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
         bought(f"{side} {n} shoulder bearing", arm(ebrg, 0, (*o, TOP_BRG)), METAL, gd)
         bought(f"{side} {n} angle sensor AS5600", arm(m(Q.angle_sensor())), (.10, .35, .75), gd)
         bought(f"{side} {n} sensor magnet", arm(Q.magnet(), 0, (*o, 0)), METAL, g)
-        for sg in (-1, 1): printed(f"{side} {n} sensor pin {'ab'[sg > 0]}", arm(m(P.lock_pin(P.SEN_TOP - P.SEN_PB + 1.5, THIN_D).rotate((0, 0, 0), (1, 0, 0), 180).translate((-SHX + P.SEN_PIN_X, SHY + sg * P.SEN_PIN_Y, P.SEN_TOP + 3)))), GREY, gd)
         printed(f"{side} {n} crank", arm(cr, a, o), ORANGE, g)
         add_part(f"{side} {n} elbow screw", t(Screw("ISO 4762", "M8x45", at=spot(e, Z0 + 8.2), direction="+Z")), group=g)
         z, h = (BEAM_Z, BEAM_H) if s == 1 else (BEAM_Z + .5, BEAM_H - 1)

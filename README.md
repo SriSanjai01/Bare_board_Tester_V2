@@ -19,7 +19,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 
 ## 1. Print
 
-39 files, 114 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
+38 files, 106 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
 
 **Print one each of these first to test the fit:** `deck_with_slot`, `side_wall_front`, `drive_bracket_A`, `wedge`, `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
@@ -34,7 +34,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | [`wedge`](3D_Print_STL/wedge_x12.stl) | 12 | 10 x 38 x 20 |  |
 | [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 86 |  |
 | [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 86 |  |
-| [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 63 x 84 x 36 | holds the angle sensor |
+| [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 63 x 83 x 36 | the angle sensor board sits in the pocket on top |
 | [`steering_crank`](3D_Print_STL/steering_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
 | [`second_crank`](3D_Print_STL/second_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
 | [`steering_follower`](3D_Print_STL/steering_follower_x2.stl) | 2 | 140 x 140 x 22 |  |
@@ -63,7 +63,6 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | [`name_plate`](3D_Print_STL/name_plate_x1.stl) | 1 | 136 x 10 x 73 | standing, use a brim |
 | [`probe_collar`](3D_Print_STL/probe_collar_x2.stl) | 2 | 5 x 5 x 1.5 | glued on the probe holder |
 | [`probe_flag`](3D_Print_STL/probe_flag_x2.stl) | 2 | 2.6 x 2.6 x 3 | glued on the top of the probe holder |
-| [`pin_sensor`](3D_Print_STL/pin_sensor_x8.stl) | 8 | 7 x 7 x 8 | keep the angle sensor boards in |
 
 ## 2. Buy
 
@@ -80,7 +79,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | 5 V supply for the motors, about 10 A (estimate) | 1 |
 | Capacitor 1000 uF, 10 V or more | 1 |
 | Resistor 1 kohm | 2 |
-| AS5600 magnetic angle sensor board, with its 6 x 2.5 mm diametric magnet (board about 23 x 23 mm: measure yours) | 4 |
+| AS5600 magnetic encoder module, the common white 23 x 23 mm board with corner holes 17 mm apart (pins VCC OUT GND / DIR SCL SDA GPO), with its 6 x 2.5 mm diametric magnet. Measure yours before printing the bridges | 4 |
 | TCA9548A I2C multiplexer board (the four AS5600 share one address) | 1 |
 | ITR9608 slot sensor (5 mm slot) | 2 |
 | Small compression spring, about 3 mm across and 6 mm long (from a pen) | 2 |
@@ -95,15 +94,18 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | Probe up/down: left, right | GPIO21, GPIO22 |
 | Clamp pads: left, right, front, back | GPIO25, GPIO26, GPIO27, GPIO13 |
 | Probe wires, each through 1 kohm: left, right | GPIO32, GPIO33 |
-| I2C to the TCA9548A: SDA, SCL (3.3 V) | GPIO23, GPIO4 |
-| Angle sensors on the TCA9548A channels 0, 1, 2, 3 | left front, left back, right back, right front crank |
+| I2C to the TCA9548A: SDA, SCL (TCA9548A VIN to 3V3) | GPIO23, GPIO4 |
+| Angle sensors on the TCA9548A channels 0, 1, 2, 3 (SDx to SDA, SCx to SCL) | left front, left back, right back, right front crank |
+| Angle sensor power: VCC to 5 V, GND to GND, DIR to GND, OUT and GPO free | ESP32 VIN pin (5 V from USB) |
 | Touch sensors (output, 10 kohm to 3.3 V): left, right | GPIO34, GPIO35 |
 
 | Angle sensor over each crank | Touch sensor over each needle |
 |---|---|
 | ![Angle sensor](Images/sensor_angle.png) | ![Touch sensor](Images/sensor_touch.png) |
 
-The touch sensor reads HIGH when the beam is blocked, i.e. when the needle has landed. A cut wire or a dead sensor also reads HIGH while the probe is up, and the firmware stops before it trusts it. The sensors run from the ESP32's 3.3 V. The existing motor pins are unchanged.
+The touch sensor reads HIGH when the beam is blocked, i.e. when the needle has landed. A cut wire or a dead sensor also reads HIGH while the probe is up, and the firmware stops before it trusts it. The touch sensors run from the ESP32's 3.3 V. The white AS5600 modules are 5 V boards: power them from the ESP32's VIN pin; the TCA9548A (on 3.3 V) passes the signals between the 5 V sensor side and the 3.3 V ESP32 side. Every wire, pin by pin, is in the build pack (section 3).
+
+![Where the angle sensors are](Images/AS5600_location.png) The existing motor pins are unchanged.
 
 Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.
 

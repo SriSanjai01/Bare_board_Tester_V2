@@ -35,8 +35,16 @@ def esp32():
 
 def magnet(): return disc(0, 0, MAG_D / 2, STUB_TOP - MAG_H, MAG_H)
 def angle_sensor():
-    """AS5600 board in place over the rear left shaft, chip down (typical board, measure yours)."""
-    return box(-SHX - SEN_W / 2, -SHX + SEN_W / 2, SHY - SEN_W / 2, SHY + SEN_W / 2, SEN_PB, SEN_PB + SEN_T).union(box(-SHX - 2.5, -SHX + 2.5, SHY - 3, SHY + 3, SEN_PB - SEN_CHIP, SEN_PB))
+    """Common white AS5600 module, 23 x 23 mm, turned chip side DOWN over the rear left shaft: four corner holes 17 mm apart,
+    SOIC-8 chip in the middle underneath, 3 + 4 header holes along two edges with the wires soldered on the top side."""
+    x, y, h = -SHX, SHY, SEN_HOLE_PITCH / 2
+    s = box(x - SEN_W / 2, x + SEN_W / 2, y - SEN_W / 2, y + SEN_W / 2, SEN_PB, SEN_PB + SEN_T)
+    for ex in (-1, 1):
+        for ey in (-1, 1): s = s.cut(disc(x + ex * h, y + ey * h, 1.6, SEN_PB - 1, SEN_T + 2))
+    s = s.union(box(x - 2.0, x + 2.0, y - 2.5, y + 2.5, SEN_PB - SEN_CHIP, SEN_PB))                   # the chip
+    for k in range(3): s = s.union(disc(x - 9.0, y + (k - 1) * 2.54, .45, SEN_PB + SEN_T, 3))         # VCC OUT GND wires
+    for k in range(4): s = s.union(disc(x + 9.0, y + (k - 1.5) * 2.54, .45, SEN_PB + SEN_T, 3))       # DIR SCL SDA GPO wires
+    return s
 def slot_sensor():
     """ITR9608 upside down in the slider hood, slot open downwards."""
     x0, x1 = -OPT_W / 2, OPT_W / 2; z1 = OPT_Z0 + OPT_H
