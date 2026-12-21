@@ -401,6 +401,7 @@ void handleStatus() {
   d["done"] = doneCount;
   d["total"] = (int)tests.size();
   d["current"] = current;
+  if (current >= 0 && current < (int)tests.size()) { d["pair"][0] = tests[current].a; d["pair"][1] = tests[current].b; }   // the two pads being probed now
   if (lastError.length()) d["error"] = lastError;
   reply(200, d);
 }

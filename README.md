@@ -10,7 +10,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 - The board is split by a 45 degree line through its middle. One probe tests each half.
 - Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
-- The web page reads the KiCad file. The ESP32 loops over all pads and finds opens and shorts.
+- The dashboard reads the KiCad layout and follows its routed copper. A coordinate file (IPC-D-356 or position file) double-checks every pad. The ESP32 probes pair after pair, and opens and shorts show up live.
 
 ## 1. Print
 
@@ -126,7 +126,7 @@ FIRST SET-UP (the page leads you through it)
 3. Probe heights: save Up and Down for both probes.
 4. Arms: by hand, put each tip above its cross 1. Then switch on.
 5. Calibrate: 5 crosses for each arm, with the printed cross sheet.
-6. Choose the KiCad file of the board (.kicad_pcb) and start the test.
+6. Board files: choose the layout (.kicad_pcb) and, if you have it, the coordinate file. Then Live test > Start test.
 The set-up stays saved when the power is off.
 
 EVERY TIME YOU SWITCH ON
@@ -137,15 +137,30 @@ Motors off cuts the signal to all motors. Stop raises the probes and stops.
 Keep the motor supply switch in reach. Keep fingers away from the arms and gears.
 Try it the first time without a board and with the probes taken out.
 
-HOW THE KICAD TEST WORKS
-The page reads the x and y of every pad and its net from the .kicad_pcb file and sends them to the ESP32.
-The ESP32 loops over all pads (plan.h):
-  same net, not connected      = OPEN
-  different nets, connected    = SHORT
+THE TWO FILES (export both from the same KiCad board)
+Layout file, .kicad_pcb (required): the pads, the board outline and the routing.
+Coordinate file (optional), one of:
+  IPC-D-356 test netlist (.d356): KiCad > File > Fabrication Outputs > IPC-D-356 Netlist File. Has every pad.
+  Position file (.pos or .csv): KiCad > File > Fabrication Outputs > Component Placement. Has every part.
+The page compares every pad (or part) of the coordinate file with the layout. If any is more than 0.05 mm
+away, missing or turned, the board is NOT loaded: the files are from different versions of the board.
+
+HOW THE TEST WORKS
+1. The page reads the board size from the outline. Type it in the clamp step: the four pads centre the board.
+2. It follows the copper that is really routed: tracks, arcs, vias, filled zones and copper drawn in footprints.
+   Pads joined by copper must be connected, all other pads must be apart.
+   It warns about nets that are not fully routed and about copper that joins two nets (a closed solder jumper,
+   a net tie, a short in the layout). "What should connect: Net names only" uses the KiCad net names instead.
+3. The x and y of every pad go to the ESP32. It moves the two probes there pair after pair (plan.h):
+  should be connected, is not  = OPEN
+  should be apart, touches     = SHORT
+4. The Live test page shows the pair being probed on the board map, the counts, the time left and every fault.
+   Results: filter, search and Export CSV.
 "All nets" tests every two nets. "Only nets closer than 10 mm" is faster but does not test the other nets for shorts.
-One test takes about 4 to 5 seconds. 12 nets with 40 pads are about 94 tests, 7 minutes.
+One test takes about 4 to 5 seconds. The example board (40 pads, 21 copper groups) gives 178 tests, about 13 minutes.
 Pads that cannot be reached like this: turn the board a quarter turn to the left, choose that position, test again.
-demo_100x100.kicad_pcb is an example file to try the page with.
+demo_100x100.kicad_pcb with demo_100x100.d356 and demo_100x100-pos.csv are example files to try the page with.
+The example has 6 nets left partly unrouted on purpose, so the routing warning shows.
 
 LIMITS
 Boards 60 to 160 mm each way, at most 400 pads and 1500 tests. One side of the board at a time.
@@ -155,4 +170,14 @@ The page says how many tests are not possible. Check those with a multimeter.
 Cheap servos miss small pads. Expect to need pads of several millimetres until the real accuracy is measured.
 ```
 
-[Cross sheet for the calibration](Firmware/cross_sheet.pdf) (print at 100 %) · [Example board](Firmware/demo_100x100.kicad_pcb)
+### The dashboard
+
+Served by the ESP32 itself at http://192.168.4.1, no internet needed. Dark and light theme. The red EMERGENCY STOP (or the Esc key) stops every motor.
+
+| Live test | Board files | Results |
+|---|---|---|
+| ![Live test](Images/dashboard_live.jpg) | ![Board files](Images/dashboard_files.jpg) | ![Results](Images/dashboard_results.jpg) |
+
+These pictures are from the simulation, with an open and a short hidden in the example board: the dashboard found exactly those two.
+
+[Cross sheet for the calibration](Firmware/cross_sheet.pdf) (print at 100 %) · [Example board](Firmware/demo_100x100.kicad_pcb) with its [test netlist](Firmware/demo_100x100.d356) and [position file](Firmware/demo_100x100-pos.csv)
