@@ -182,13 +182,13 @@ def quarter(clamp):
     tools = [seam_tab(c, e, KEY_GAP) for c in SEAM for e in (True, False)] if clamp else []
     tools += pod_grooves() + end_grooves(clamp) + [wall_tab(*t, KEY_GAP) for t in WX_TABS] + [SWAP(wall_tab(*t, KEY_GAP)) for t in end[0]]
     if clamp:
-        uk0, uk1 = B_MID / math.sqrt(2) + OFF_L, B_MAX / math.sqrt(2) + OPEN_MAX + OFF_L
-        rail = to_diag(box(uk0 - 22, uk1 + 24, -12, -CL_RACK_BACK - FIT, RACK_TOP - RACK_T, DECK_Z - 1))
-        for e in (-1, 1): rail = rail.union(to_diag(box(*sorted((CL_U + e * (PLATE_U + .2), CL_U + e * (PLATE_U + 8))), PL_V0 - 3, PL_V1 + 2, PL_Z - 3, DECK_Z - 1)))
-        q = q.union(rail)
-        tools.append(to_diag(box(uk0 - KEY_L / 2 - 1, uk1 + KEY_L / 2 + 1, -KEY_W / 2, KEY_W / 2, 50, DECK_Z + 1)))
-        tools.append(to_diag(WP("XZ", origin=(CL_U, PL_V0, 0)).polyline(plate_outline(GAP)).close().extrude(-60)))
-        tools.append(to_diag(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(THIN_HOLE / 2).extrude(20)))
+        for M in (XM, YM):                                  # one pad drive for the side of the board, one for the bottom
+            rail = box(U0 - 22, U1 + RACK_B + 1, -12, -CL_RACK_BACK - FIT, RACK_TOP - RACK_T, DECK_Z - 1)
+            for e in (-1, 1): rail = rail.union(box(*sorted((CL_U + e * (PLATE_U + .2), CL_U + e * (PLATE_U + 8))), PL_V0 - 3, PL_V1 + 2, PL_Z - 3, DECK_Z - 1))
+            q = q.union(M(rail))
+            tools.append(M(box(U0 - KEY_L / 2 - 1, U1 + KEY_L / 2 + 1, -KEY_W / 2, KEY_W / 2, 50, DECK_Z + 1)))
+            tools.append(M(WP("XZ", origin=(CL_U, PL_V0, 0)).polyline(plate_outline(GAP)).close().extrude(-60)))
+            tools.append(M(WP("YZ", origin=(CL_U - 40, PL_PIN, PL_Z + PLATE_H / 2)).circle(THIN_HOLE / 2).extrude(20)))
     q = cut_all(q, tools)
     return q if clamp else q.mirror("XZ")
 CL_RACK_BACK = 7.0
@@ -197,16 +197,20 @@ def key_outline(gap=0.0):
     """Head of the slide key above the deck (y, z): shelf, neck, 45 degree flare."""
     n, w, z = 3.0 + gap, KEY_W / 2 - FIT + gap, DECK_Z + GAP
     return [(-n, z - 1), (n, z - 1), (n, z + 1.2 - gap), (w, z + 4 - gap), (w, z + 5 + gap), (-w, z + 5 + gap), (-w, z + 4 - gap), (-n, z + 1.2 - gap)]
-def jaw(small):
-    """Corner of the board at the origin, board towards +X and +Y. Slides onto the key from the board side."""
-    z0 = DECK_Z + GAP; L, off = (44.0, OFF_S) if small else (84.0, OFF_L)
-    j = box(-6, L, -6, 6, z0, SEAT_Z).union(box(-6, 6, -6, L, z0, SEAT_Z)).union(box(-6, L, -6, 0, z0, BOARD_Z + 1.5)).union(box(-6, 0, -6, L, z0, BOARD_Z + 1.5))
-    j = j.union(to_diag(box(-KEY_L / 2, off + KEY_L / 2, -9, 9, z0, SEAT_Z - .4))).cut(disc(0, 0, 1.2, SEAT_Z, 10))
-    j = j.cut(to_diag(WP("YZ", origin=(off - KEY_L / 2 - GAP, 0, 0)).polyline(key_outline(GAP)).close().extrude(80)))
-    return j.cut(to_diag(disc(off + KEY_PIN, 0, LOCK_HOLE / 2, z0, 20)))
+def XM(p): return p.rotate((0, 0, 0), (0, 0, 1), 180).translate((0, -D_K, 0))   # pad frame -> pad at the left side of the board (front left quarter)
+def YM(p): return SWAP(XM(p))                                                   # -> pad at the front side of the board, its mirror image
+def pad(small):
+    """Flat pad, face at u = 0, board towards -u: ledge under the board, fence, lip over its edge. Slides onto the key, one lock pin.
+    The corner towards the other pad is cut off at 45 degrees, so the two pads of a quarter pass each other on a 60 x 60 mm board."""
+    z0 = DECK_Z + GAP; off = OFF_S if small else OFF_L; zl = BOARD_Z + .2
+    p = box(-6, 6, PAD_V0, PAD_V1, z0, SEAT_Z).union(box(0, 6, PAD_V0, PAD_V1, z0, zl + LIP_T)).union(box(-LIP, 0, PAD_V0, PAD_V1, zl, zl + LIP_T))
+    p = p.union(box(0, off + KEY_L / 2, PAD_V0, 9, z0, SEAT_Z - .4))
+    p = p.cut(WP("XY", origin=(0, 0, z0 - 1)).polyline([(-30, -22.5), (4.5, 12), (-30, 12)]).close().extrude(20))
+    p = p.cut(WP("YZ", origin=(off - KEY_L / 2 - GAP, 0, 0)).polyline(key_outline(GAP)).close().extrude(80))
+    return p.cut(disc(off + KEY_PIN, 0, LOCK_HOLE / 2, z0, 20))
 def clamp_rack():
-    """u-v frame, centred on the slide key, which runs in the deck slot and carries the jaw."""
-    r = WP("XY", origin=(0, CL_V, RACK_TOP - RACK_T)).polyline(rack_points(-RACK_HALF, RACK_HALF, -CL_V - CL_RACK_BACK)).close().extrude(RACK_T)
+    """Pad frame, origin at the slide key, which runs in the deck slot and carries the pad. Teeth reach forward to the pinion."""
+    r = WP("XY", origin=(0, CL_V, RACK_TOP - RACK_T)).polyline(rack_points(-RACK_A, RACK_B, -CL_V - CL_RACK_BACK)).close().extrude(RACK_T)
     r = r.union(box(-KEY_L / 2, KEY_L / 2, -KEY_W / 2 + FIT, KEY_W / 2 - FIT, RACK_TOP - 1, DECK_Z + GAP))
     r = r.union(WP("YZ", origin=(-KEY_L / 2, 0, 0)).polyline(key_outline()).close().extrude(KEY_L))
     return r.cut(disc(KEY_PIN, 0, LOCK_HOLE / 2, DECK_Z - 4, 20))

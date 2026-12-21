@@ -1,10 +1,10 @@
-"""One test: clamp, move both probes inside their own halves, touch, return."""
+"""One test: clamp with four pads, move both probes inside their own halves, touch, return."""
 import math
 import cadquery as cq
 from soma.anim import Animation
 from parts.params import *
 from parts.arm import solve
-from model import LX, LY, RX, RY
+from model import LX, LY, RX, RY, BW, BH
 L = cq.Location
 a = Animation("One board test")
 BODY = {"sc": ["steering crank", "steering elbow screw", "steering horn"], "cc": ["second crank", "second elbow screw", "second horn"],
@@ -37,14 +37,15 @@ def dip(d, t=.7):
     for i in range(1, 4): a.play(*acts("Left", pos["Left"], d[0] + (d[1] - d[0]) * i / 3), *acts("Right", pos["Right"], d[0] + (d[1] - d[0]) * i / 3), run_time=t / 3, ease="linear")
 clamp = []
 for s, sg in (("Left", -1), ("Right", 1)):
-    j = a.slider([f"{s} {n}" for n in ("large jaw", "clamp rack", "jaw pin")], (sg, sg, 0))
-    q = (sg * (-(-CL_U) / math.sqrt(2) + (CL_V + CL_R) / math.sqrt(2) * -1), sg * (CL_U + CL_V + CL_R) / math.sqrt(2))
-    clamp.append((j, a.hinge([f"{s} clamp pinion", f"{s} clamp horn"], (*q, 0), (*q, 1))))
-def grip(d, t): a.play(*[j.to(d) for j, _ in clamp], *[h.to(math.degrees(d / CL_R)) for _, h in clamp], run_time=t, ease="linear")
+    for ax, size, way, turn in (("side", BW, (1, 0, 0), 1), ("front", BH, (0, 1, 0), -1)):   # the front drive is the mirror image: its gear turns the other way
+        j = a.slider([f"{s} {ax} {'small' if size < B_MID else 'large'} pad", f"{s} {ax} clamp rack", f"{s} {ax} pad pin"], tuple(sg * c for c in way))
+        u, v = CL_U, D_K + CL_V + CL_R; q = (sg * u, sg * v) if ax == "side" else (sg * v, sg * u)
+        clamp.append((j, a.hinge([f"{s} {ax} clamp pinion", f"{s} {ax} clamp horn"], (*q, 0), (*q, 1)), turn))
+def grip(d, t): a.play(*[j.to(d) for j, _, _ in clamp], *[h.to(k * math.degrees(d / CL_R)) for _, h, k in clamp], run_time=t, ease="linear")
 a.camera.set(view=(0.5, -1, 1.1), zoom=1.25)
-a.caption("Both jaws open together along the diagonal"); grip(OPEN_MAX, .8)
-a.caption("They close on the board"); grip(0, .8)
+a.caption("All four pads open"); grip(OPEN_MAX, .8)
+a.caption("They close and push the board to the middle"); grip(0, .8)
 # right arm positions are written in the left arm's frame: (-x, -y)
-for text, l, r in (("Each probe moves only over its own half of the board", (-58, 25), (-50, -8)), ("Next pair of points", (-10, -55), (5, -62))):
+for text, l, r in (("Each probe moves only over its own half of the board", (-58, 25), (-50, -8)), ("Next pair of points", (-10, -40), (5, -42))):
     a.caption(text); move({"Left": l, "Right": r}, 12, 1.6); a.caption("Both probes go down and touch"); dip((0, 10.0)); a.wait(.4); dip((10.0, 0))
 a.caption("Back to the start"); move(home, 12, 1.4); a.wait(.5)

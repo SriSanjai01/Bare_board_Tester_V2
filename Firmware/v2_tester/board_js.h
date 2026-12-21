@@ -126,7 +126,7 @@ function edgeSegmentsFrom(node, transform) {
 }
 
 
-// -> { side, pads: [{ name, net, x, y }], other } : mm from the front left corner of the board as it lies in the clamp.
+// -> { w, h, pads: [{ name, net, x, y }], other } : mm from the front left corner of the board as it lies in the clamp.
 // bottom = true: the board lies with its bottom side up (turned over like a page, left and right change places).
 function readBoard(text, bottom) {
   const root = parseSexpr(text);
@@ -154,12 +154,11 @@ function readBoard(text, bottom) {
   }
   const o = outlineFromSegments(segments);
   if (!o) throw new Error("No board outline (Edge.Cuts) in this file");
-  if (Math.abs(o.width - o.height) > 1) throw new Error(`This board is ${o.width.toFixed(1)} x ${o.height.toFixed(1)} mm. The clamp only holds square boards`);
-  const side = Math.round((o.width + o.height) * 5) / 10;
-  if (side < 60 || side > 160) throw new Error(`This board is ${side} mm. The tester holds 60 to 160 mm`);
+  const w = Math.round(o.width * 10) / 10, h = Math.round(o.height * 10) / 10;   // the outline's box: the four pads touch its outermost points
+  if (w < 60 || w > 160 || h < 60 || h > 160) throw new Error(`This board is ${w} x ${h} mm. The tester holds 60 to 160 mm each way`);
   const pads = [...found.values()].map((p) => ({ name: p.name, net: p.net, x: bottom ? o.maxX - p.x : p.x - o.minX, y: o.maxY - p.y }));
   if (pads.length < 2) throw new Error("Fewer than two pads on this side");
   if (pads.length > 400) throw new Error(`${pads.length} pads: at most 400`);
-  return { side, pads, other };
+  return { w, h, pads, other };
 }
 )BOARD";

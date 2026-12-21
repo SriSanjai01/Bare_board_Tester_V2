@@ -1,30 +1,30 @@
 ## Requirements
 - New version of the 100 mm laser-cut tester: base 300 x 300 mm, all parts 3D printed (FDM). Follow .soma/skills/3d-printing.md, tolerances.md, joints.md, assemblies.md. Printer 220 x 220 x 250 mm, PLA or PETG, 0.4 mm nozzle (assumed).
-- The plan of the machine is 3 times larger. Servos, screws and walls are not scaled: the same 4 MG995 and 4 MG90S are used. Height follows the function.
+- The plan of the machine is 3 times larger. Servos, screws and walls are not scaled: 4 MG995 and 6 MG90S (the clamp has 4 since its pads move on their own). Height follows the function.
 - The board is split along the diagonal from top left to bottom right (seen from above): left probe = bottom left half, right probe = top right half.
 - Safe positions (checked over the whole board): tips at least 15 mm apart and each 2 mm away from the diagonal, or tips at least 35 mm apart.
-- Board 60 to 160 mm square, 1.6 mm thick (assumed). Large jaws: 100 to 160 mm. Small jaws: 60 to 100 mm. The probes reach up to 5 mm from the edge of a 160 mm board.
+- Boards 60 to 160 mm each way: square, rectangle or round, 1.6 mm thick (assumed). Clamp pads per direction: large 100 to 160 mm, small 60 to 99 mm. The probes reach up to 5 mm from the edge of a 160 mm board.
 - The user wants puzzle joints everywhere. Only 6 bolts with nuts stay: 4 elbows and 2 wrists (they turn under load), plus the small screws of the servos.
 ## Design
 - Each arm is straight, the head points at the diagonal, the lift servo sits behind the tip on its own side.
 - The rack of the probe lift is a slider inside a closed guide, 0.2 mm clearance per side. Tune FIT after a test print.
 - Arms: 22 mm high beams, 18 mm thick cranks, two 608ZZ bearings 15 mm apart in every elbow, upper 625ZZ bearing in a bridge above every MG995.
 - Every pocket is 0.2 mm larger per side than the datasheet size (GAP), bearing seats 0.2 mm larger in diameter. Sizes and sources below.
-- Joints: base quarters with 6 bow-tie keys per side tapped in from below (0.1 mm gap). Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, jaws and probe heads slide in and are held by printed lock pins.
+- Joints: base quarters with 6 bow-tie keys per side tapped in from below (0.1 mm gap). Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, clamp pads and probe heads slide in and are held by printed lock pins.
 ## Print
 - Base quarters and drive brackets upside down, shoulder bridges on their side, wrist caps upside down, sliders standing with a brim, the rest as modelled. Short bridges inside pockets print without support on most printers.
 - First print one slider, head frame, lift pinion and lock pin and test the fit. Too tight: raise FIT, GAP or KEY_GAP in parts/params.py.
 ## Bought parts
 | Part | Count |
 |---|---|
-| MG995 / MG90S with horns. Their own small screws: 1 per horn, 2 per MG90S | 4 / 4 |
+| MG995 / MG90S with horns. Their own small screws: 1 per horn, 2 per MG90S | 4 / 6 |
 | 608ZZ bearing 8x22x7 (elbows 8, shoulders 4) | 12 |
 | 625ZZ bearing 5x16x5 (wrists) | 4 |
 | M8x45 + nut (elbows) | 4 |
 | M5x40 + nut (wrists) | 2 |
 | Receptacle R75-2W + P75 spring probe (assumed type) | 2 |
 ## Assembly order
-1. Work upside down: both slot decks face down on the table, push the puzzle tabs of the plain decks into them. Push the eight walls in from above, one after the other in any order, until they stop: they also lock into each other with puzzle joints, then a wedge behind each wall until it is tight, thick end out. Turn the base over. 2. Clamp racks from below into the slots, jaws slide onto the key from the board side, jaw pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base until they stop, then tap a wedge in behind each one until it is tight. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last.
+1. Work upside down: both slot decks face down on the table, push the puzzle tabs of the plain decks into them. Push the eight walls in from above, one after the other in any order, until they stop: they also lock into each other with puzzle joints, then a wedge behind each wall until it is tight, thick end out. Turn the base over. 2. Clamp racks from below into the slots (clamp_rack in the left-right slots, clamp_rack_mirror in the front-back slots), pads slide onto the key from outside (mirror pads front and back), pad pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base until they stop, then tap a wedge in behind each one until it is tight. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last.
 ## Datasheet sizes (looked up 2026-12-20)
 | Part | Size used (mm) | Source |
 |---|---|---|
@@ -35,6 +35,12 @@
 | R75-2W | 1.32 x 26.5 | seller listings, no maker drawing found |
 | Screws, nuts, inserts | ISO 4762, ISO 4032, ruthex | soma.fasteners |
 NOT in any datasheet found, read from drawings or usual values, measure these: ear thickness 2.5, shaft 10.2 from the case end, arm horn 6 wide and 19 long with a 9 mm hub, plate height 45.0 to 47.2; MG90S ear holes 28.2, shaft 5.9 from the case end, horn hub 7.2 and arm 5 wide, plate 5.9 to 7.1 above the case.
+
+## Clamp
+- Four flat pads, one on every side of the board, each on its own MG90S with rack and pinion (module 1, 40 teeth, 95 degrees for the whole way). Left and right move along X, front and back along Y, so any rectangle or circle ends up in the middle.
+- Each pad: 6 mm ledge under the board, fence, 1.5 mm lip over the board edge (0.2 mm above a 1.6 mm board). Open 3 mm, the board drops in between the lips.
+- The two drives of a slot quarter are mirror images (clamp_rack_mirror, mirror pads). The servo plate is symmetric in height: the same part turned over. The pad lines run 21 mm beside the axes, away from the puzzle tabs of the seams, and the pinions sit outside the way of the keys, so the two servo plates of a quarter miss each other.
+- The firmware closes front and back first, then the sides, then presses 1 mm. Checked in CAD: 81 board sizes from 60 to 160 mm both ways, closed and open: centred, on 4 ledges, under 4 lips, no part touches another.
 
 ## Name plate
 - 136 x 73 x 4 mm, letters raised 1.5 mm, right half of the front wall. Two dovetails slide down into grooves, no screws. The same grooves are in the back wall, because both plain quarters are the same print.

@@ -1,20 +1,20 @@
 # Bare Board Tester V2
 
-A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for square bare boards from **60 to 160 mm**.
+A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for bare boards from **60 x 60 to 160 x 160 mm**: square, rectangular or round.
 Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
 
 > **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
 
 ![V2 model](Images/preview.png)
 
-- The board is split along its diagonal. One probe tests each half.
-- The clamp centres the board. Two jaw sets: 60 to 99 mm and 100 to 160 mm.
+- The board is split by a 45 degree line through its middle. One probe tests each half.
+- Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
 - The web page reads the KiCad file. The ESP32 loops over all pads and finds opens and shorts.
 
 ## 1. Print
 
-33 files, 88 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
+36 files, 102 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
 
 **Print one each of these first to test the fit:** `deck_with_slot`, `side_wall_front`, `drive_bracket_A`, `wedge`, `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
@@ -38,13 +38,16 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | [`wrist_cap`](3D_Print_STL/wrist_cap_x2.stl) | 2 | 71 x 20 x 8 |  |
 | [`slider`](3D_Print_STL/slider_x2.stl) | 2 | 18 x 14 x 63 | standing, use a brim |
 | [`lift_pinion`](3D_Print_STL/lift_pinion_x2.stl) | 2 | 18 x 18 x 11 |  |
-| [`clamp_rack`](3D_Print_STL/clamp_rack_x2.stl) | 2 | 61 x 16 x 19 |  |
-| [`clamp_pinion`](3D_Print_STL/clamp_pinion_x2.stl) | 2 | 42 x 42 x 6 |  |
-| [`clamp_servo_plate`](3D_Print_STL/clamp_servo_plate_x2.stl) | 2 | 54 x 30 x 6 |  |
-| [`large_jaw_100-160mm`](3D_Print_STL/large_jaw_100-160mm_x2.stl) | 2 | 109 x 109 x 11 |  |
-| [`small_jaw_60-100mm`](3D_Print_STL/small_jaw_60-100mm_x2.stl) | 2 | 98 x 98 x 11 |  |
-| [`pin_jaw`](3D_Print_STL/pin_jaw_x2.stl) | 2 | 8 x 8 x 10 |  |
-| [`pin_clamp_plate`](3D_Print_STL/pin_clamp_plate_x2.stl) | 2 | 7 x 7 x 17 |  |
+| [`clamp_rack`](3D_Print_STL/clamp_rack_x2.stl) | 2 | 67 x 16 x 19 |  |
+| [`clamp_rack_mirror`](3D_Print_STL/clamp_rack_mirror_x2.stl) | 2 | 67 x 16 x 19 |  |
+| [`clamp_pinion`](3D_Print_STL/clamp_pinion_x4.stl) | 4 | 42 x 42 x 6 |  |
+| [`clamp_servo_plate`](3D_Print_STL/clamp_servo_plate_x4.stl) | 4 | 54 x 30 x 6 |  |
+| [`pad_large_100-160mm`](3D_Print_STL/pad_large_100-160mm_x2.stl) | 2 | 32 x 26 x 11 |  |
+| [`pad_large_mirror_100-160mm`](3D_Print_STL/pad_large_mirror_100-160mm_x2.stl) | 2 | 32 x 26 x 11 |  |
+| [`pad_small_60-100mm`](3D_Print_STL/pad_small_60-100mm_x2.stl) | 2 | 52 x 26 x 11 |  |
+| [`pad_small_mirror_60-100mm`](3D_Print_STL/pad_small_mirror_60-100mm_x2.stl) | 2 | 52 x 26 x 11 |  |
+| [`pin_pad`](3D_Print_STL/pin_pad_x4.stl) | 4 | 8 x 8 x 10 |  |
+| [`pin_clamp_plate`](3D_Print_STL/pin_clamp_plate_x4.stl) | 4 | 7 x 7 x 17 |  |
 | [`motor_staple`](3D_Print_STL/motor_staple_x8.stl) | 8 | 30 x 18 x 8 |  |
 | [`pin_staple`](3D_Print_STL/pin_staple_x8.stl) | 8 | 6 x 7 x 33 | standing, use a brim |
 | [`pin_bridge`](3D_Print_STL/pin_bridge_x4.stl) | 4 | 8 x 8 x 18 |  |
@@ -59,7 +62,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | Part | Count |
 |---|---|
 | MG995 servo with horn | 4 |
-| MG90S servo with horn | 4 |
+| MG90S servo with horn | 6 |
 | Bearing 608ZZ (8 x 22 x 7) | 12 |
 | Bearing 625ZZ (5 x 16 x 5) | 4 |
 | Bolt M8 x 45 with nut | 4 |
@@ -77,7 +80,7 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | Left arm: front motor, back motor | GPIO16, GPIO17 |
 | Right arm: back motor, front motor | GPIO18, GPIO19 |
 | Probe up/down: left, right | GPIO21, GPIO22 |
-| Clamp motor: front left, back right | GPIO25, GPIO26 |
+| Clamp pads: left, right, front, back | GPIO25, GPIO26, GPIO27, GPIO13 |
 | Probe wires, each through 1 kohm: left, right | GPIO32, GPIO33 |
 
 Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.
@@ -89,6 +92,10 @@ Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put 
 The base is put together upside down: join the 4 decks with their puzzle tabs, push the 8 walls in one by one until they stop (they also lock into each other with puzzle joints at the corners and in the middle of each side), then push a wedge behind each wall, thick end out, until it is tight. All 12 wedges are the same part. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
 
 ![Motor bracket in three steps](Images/bracket_steps.png)
+
+![Four pads centre any shape](Images/clamp_shapes.png)
+
+The clamp has four flat pads, one on each side of the board, each driven by its own MG90S through a rack and pinion. The front and back pads close first, then the side pads, so the board always ends up in the middle. Each slot quarter of the deck has two drives: the left-right slot takes `clamp_rack` and a normal pad, the front-back slot takes `clamp_rack_mirror` and a mirror pad. The servo plate is the same part for both, turned over for the front-back drive. A small lip on each pad holds the board down.
 
 The four motor brackets slide down into grooves. A wedge behind each one takes out the play, and their legs stand on the table. The pins are slightly tapered: push them in until they are tight. Trim the small motor horns to 10 mm (probe lift) and 18 mm (clamp).
 
@@ -115,7 +122,7 @@ UPLOAD
 
 FIRST SET-UP (the page leads you through it)
 1. Fit the parts: centre one motor at a time, then push its part on.
-2. Clamp: choose the board size, Open, then hold Close until both jaws touch.
+2. Clamp: type the width and depth of the board, Open, then hold Close until all four pads touch.
 3. Probe heights: save Up and Down for both probes.
 4. Arms: by hand, put each tip above its cross 1. Then switch on.
 5. Calibrate: 5 crosses for each arm, with the printed cross sheet.
@@ -141,9 +148,9 @@ Pads that cannot be reached like this: turn the board a quarter turn to the left
 demo_100x100.kicad_pcb is an example file to try the page with.
 
 LIMITS
-Only square boards, 60 to 160 mm, at most 400 pads and 1500 tests. One side of the board at a time.
+Boards 60 to 160 mm each way, at most 400 pads and 1500 tests. One side of the board at a time.
 The outer 5 mm of a 160 mm board cannot be reached.
-The two pads of a test must be on different sides of the diagonal, at least 20 mm apart (38 mm close to the diagonal).
+The two pads of a test must be on different sides of the 45 degree line, at least 20 mm apart (38 mm close to that line).
 The page says how many tests are not possible. Check those with a multimeter.
 Cheap servos miss small pads. Expect to need pads of several millimetres until the real accuracy is measured.
 ```

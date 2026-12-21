@@ -111,9 +111,9 @@ inline bool fitMotor(int n, const float *angle, const float *us, float usual, fl
   return b / usual > 0.6f && b / usual < 1.5f;   // anything else is a wrong cross or a wrong direction
 }
 
-// Clamp: distance of the slide from its middle position, for a square board and an extra opening along the diagonal
-const float CLAMP_R = 20, CLAMP_MAX = 24;   // gear radius, largest distance from the middle
-inline float clampShift(float board, float open) {
-  const float mid = ((100 + 160) / sqrtf(2) + 3) / 2 + 8;   // the model's CL_U
-  return board / sqrtf(2) + open + (board < 100 ? 50 : 8) - mid;   // small jaws below 100 mm, large jaws from 100 mm
+// Clamp: distance of one pad's slide from the middle of its way, for the board's size along that pad's axis and an extra opening
+const float CLAMP_R = 20, CLAMP_MAX = 23;   // gear radius, largest distance from the middle (the way is -18.5 .. +16.5, plus trim)
+inline float clampShift(float size, float open) {
+  const float mid = (100 / 2 + 8 + 160 / 2 + 3 + 8) / 2.0f;   // the model's (U0 + U1) / 2: middle of the slide key's way
+  return size / 2 + open + (size < 100 ? 28 : 8) - mid;      // small pads below 100 mm, large pads from 100 mm
 }

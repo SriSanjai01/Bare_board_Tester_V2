@@ -19,22 +19,22 @@
 #include "board_js.h"
 
 // ============================ PINS ============================
-enum { L_STEER, L_SECOND, R_STEER, R_SECOND, L_LIFT, R_LIFT, CLAMP_1, CLAMP_2, MOTORS };
-const int PINS[MOTORS] = { 16, 17, 18, 19, 21, 22, 25, 26 };
+enum { L_STEER, L_SECOND, R_STEER, R_SECOND, L_LIFT, R_LIFT, CLAMP_LEFT, CLAMP_RIGHT, CLAMP_FRONT, CLAMP_BACK, MOTORS };   // clamp pads: left, right, front, back
+const int PINS[MOTORS] = { 16, 17, 18, 19, 21, 22, 25, 26, 27, 13 };
 const int PIN_SENSE_DRIVE = 32;   // left probe, through 1 kohm
 const int PIN_SENSE_READ = 33;    // right probe, through 1 kohm
 
 // ========================== SETTINGS ==========================
 const int US_MID = 1500;
-const int US_LO[MOTORS] = { 600, 600, 600, 600, 600, 600, 600, 600 };
-const int US_HI[MOTORS] = { 2400, 2400, 2400, 2400, 2300, 2300, 2300, 2300 };
+const int US_LO[MOTORS] = { 600, 600, 600, 600, 600, 600, 600, 600, 600, 600 };
+const int US_HI[MOTORS] = { 2400, 2400, 2400, 2400, 2300, 2300, 2300, 2300, 2300, 2300 };
 const float ARM_US = 11.11f;      // usual microseconds per degree of an MG995, corrected by the calibration
 const float SMALL_US = 10.56f;    // the same for an MG90S
 const float TIP_SPEED = 80;       // mm per second
 const float US_PER_TICK = 12;     // fastest change of a pulse, about 1 degree
 const int TICK_MS = 20;
 const int SETTLE_MS = 250;
-const float CLAMP_OPEN = 3;       // mm along the diagonal
+const float CLAMP_OPEN = 3;       // mm, every pad
 const uint32_t KEEP_MS = 800;     // closing stops when the page goes quiet
 const int CROSSES = 5;
 const Pt CROSS[CROSSES] = { { -45, -45 }, { -70, -70 }, { -70, 40 }, { 40, -70 }, { -20, -20 } };   // left arm; right arm negated
@@ -49,7 +49,7 @@ struct Saved {
   float a[4], b[4];               // arm motors: pulse = a + b * crank angle
   float crossUs[2][CROSSES][2];   // pulses saved above each cross, 0 = not saved
   int8_t armDir, clampDir;
-  float clampTrim[2];             // mm
+  float clampTrim[4];             // mm, per pad
 } sv;
 
 bool on[MOTORS];
@@ -58,7 +58,7 @@ Pt tip[2] = { PARK, PARK };       // each arm in its own left-arm view: the righ
 bool armsOn = false;              // arms and lifts have a signal and their positions are known
 bool probesDown = false;
 const char *clampState = "unknown";
-float clampBoard = 0;
+float clampW = 0, clampH = 0;     // board size the clamp is set for: left to right, front to back
 
 enum Job { J_NONE, J_ARMS_ON, J_PARK, J_JOG, J_CROSS, J_CENTRE, J_LIFT, J_PROBES, J_CLAMP_OPEN, J_CLAMP_CLOSE, J_OVER, J_TEST };
 Job job = J_NONE;
@@ -72,7 +72,7 @@ String lastError;
 
 std::vector<Pad> pads;      // from the KiCad file: position and net of every pad
 std::vector<Test> tests;    // made from the pads by plan.h, or typed by hand
-float padBoard = 0;
+float padW = 0, padH = 0;         // the same for the loaded board, as it lies in the clamp
 int doneCount = 0, current = -1;
 
 Preferences prefs;
@@ -82,7 +82,7 @@ void saveAll() { prefs.putBytes("v2", &sv, sizeof(sv)); }
 
 void defaults() {
   memset(&sv, 0, sizeof(sv));
-  sv.version = 1;
+  sv.version = 2;
   sv.armDir = sv.clampDir = 1;
 }
 
@@ -229,29 +229,43 @@ bool goTo(Pt l, Pt r) {
 }
 
 // ============================ CLAMP ===========================
+// Four flat pads, each on its own MG90S: left and right move along X, front and back along Y. Any rectangle ends up in the middle.
+const int CLAMPS[4] = { CLAMP_LEFT, CLAMP_RIGHT, CLAMP_FRONT, CLAMP_BACK };
+const int8_t CLAMP_TURN[4] = { 1, 1, -1, -1 };   // the front and back drives are mirror images: their gears turn the other way
+bool clampReached = false;                       // the last move arrived, it was not stopped by letting go of the button
+
 bool clampPulse(int k, float shift, float &u) {
   shift += sv.clampTrim[k];
-  u = US_MID + sv.clampDir * shift / CLAMP_R * DEG * SMALL_US;
+  u = US_MID + sv.clampDir * CLAMP_TURN[k] * shift / CLAMP_R * DEG * SMALL_US;
   return fabsf(shift) <= CLAMP_MAX;
 }
 
-bool moveClamp(float shift, float perTick) {
-  const int list[2] = { CLAMP_1, CLAMP_2 };
-  float to[2];
-  if (!clampPulse(0, shift, to[0]) || !clampPulse(1, shift, to[1])) { lastError = "end of the clamp's way"; return false; }
+bool released(float perTick) { return clampStop || (perTick < US_PER_TICK && millis() - keepMs > KEEP_MS); }   // button let go, or the page went quiet
+
+// Moves the pads in mask (bit k = CLAMPS[k]) to their shifts.
+bool moveClamp(const float shift[4], int mask, float perTick) {
+  float to[4];
+  clampReached = false;
+  for (int k = 0; k < 4; k++) if ((mask >> k & 1) && !clampPulse(k, shift[k], to[k])) { lastError = "end of the clamp's way"; return false; }
   for (bool moving = true; moving;) {
     moving = false;
-    for (int k = 0; k < 2; k++) {
-      float d = on[list[k]] ? to[k] - us[list[k]] : 0;
-      if (on[list[k]] && fabsf(d) < 0.5f) continue;
-      if (!write(list[k], on[list[k]] ? us[list[k]] + constrain(d, -perTick, perTick) : to[k])) return false;   // the first signal jumps
+    for (int k = 0; k < 4; k++) {
+      if (!(mask >> k & 1)) continue;
+      int m = CLAMPS[k];
+      float d = on[m] ? to[k] - us[m] : 0;
+      if (on[m] && fabsf(d) < 0.5f) continue;
+      if (!write(m, on[m] ? us[m] + constrain(d, -perTick, perTick) : to[k])) return false;   // the first signal jumps
       moving = true;
     }
-    if (clampStop || (perTick < US_PER_TICK && millis() - keepMs > KEEP_MS)) return true;   // button released
+    if (released(perTick)) return true;
     if (moving && !waitMs(TICK_MS)) return false;
   }
+  clampReached = true;
   return true;
 }
+
+void clampTargets(float open, float s[4]) { s[0] = s[1] = clampShift(clampW, open); s[2] = s[3] = clampShift(clampH, open); }
+bool clampSet() { return !strcmp(clampState, "open") || !strcmp(clampState, "closed") || !strcmp(clampState, "half closed"); }
 
 // ============================ TEST ============================
 bool touching() {   // is there a connection between the two tips
@@ -288,7 +302,7 @@ void runJob() {
         for (int m = 0; m < 2 && ok; m++) ok = write(k * 2 + m, p[m]) && waitMs(400);
       }
       armsOn = ok;
-      if (!ok) for (int i = 0; i < CLAMP_1; i++) off(i);
+      if (!ok) for (int i = 0; i < CLAMP_LEFT; i++) off(i);
       break;
     }
     case J_PARK: ok = moveProbes(false) && goTo(PARK, flip(PARK)); break;
@@ -314,15 +328,28 @@ void runJob() {
     }
     case J_PROBES: ok = moveProbes(argN); break;
     case J_CLAMP_OPEN:
+    {
       clampState = "moving"; clampStop = false;
-      ok = moveClamp(clampShift(clampBoard, CLAMP_OPEN), US_PER_TICK);
+      float s[4];
+      clampTargets(CLAMP_OPEN, s);
+      ok = moveClamp(s, 15, US_PER_TICK);
       clampState = ok ? "open" : "unknown";
       break;
-    case J_CLAMP_CLOSE:   // slowly, as long as the button is held
+    }
+    case J_CLAMP_CLOSE: {   // slowly, as long as the button is held: front and back pads to the board, then the side pads, then all press 1 mm
       clampState = "moving";
-      ok = moveClamp(max(clampShift(clampBoard, -2), -CLAMP_MAX + max(fabsf(sv.clampTrim[0]), fabsf(sv.clampTrim[1]))), 3);
-      clampState = ok ? "closed" : "unknown";
+      float s[4];
+      clampTargets(0, s);
+      ok = moveClamp(s, 12, 3);
+      if (ok && clampReached) ok = moveClamp(s, 3, 3);
+      bool touched = ok && clampReached;
+      if (touched) {
+        for (int k = 0; k < 4; k++) s[k] = max(clampShift(k < 2 ? clampW : clampH, -1), -CLAMP_MAX - sv.clampTrim[k]);
+        ok = moveClamp(s, 15, 3);
+      }
+      clampState = !ok ? "unknown" : touched ? "closed" : "half closed";
       break;
+    }
     case J_OVER: ok = moveProbes(false) && goTo(argL, argR); break;
     case J_TEST:
       for (size_t i = 0; ok && i < tests.size(); i++) {
@@ -359,13 +386,13 @@ void handleStatus() {
   d["probes"] = probesDown ? "down" : "up";
   d["armDir"] = sv.armDir;
   d["clampDir"] = sv.clampDir;
+  for (int k = 0; k < 4; k++) d["trim"][k] = sv.clampTrim[k];
   for (int k = 0; k < 2; k++) {
     d["up"][k] = sv.up[k] > 0;
     d["down"][k] = sv.down[k] > 0;
     d["liftOn"][k] = on[L_LIFT + k];
     d["tip"][k][0] = k ? -tip[k].x : tip[k].x;
     d["tip"][k][1] = k ? -tip[k].y : tip[k].y;
-    d["trim"][k] = sv.clampTrim[k];
     d["fit"][k] = fitErr[k];
     d["calibrated"][k] = calibrated(k);
     for (int i = 0; i < CROSSES; i++) d["cross"][k][i] = sv.crossUs[k][i][0] > 0;
@@ -400,18 +427,19 @@ void start(Job j) {
 
 bool boardOk(float b) { return b >= 60 && b <= 160; }
 
-// {"board":150,"turn":0,"all":0,"pads":[[x,y,net],...]} from the front left corner of the board. Nothing moves.
+// {"w":150,"h":100,"turn":0,"all":0,"pads":[[x,y,net],...]} from the front left corner of the board as drawn. Nothing moves.
+// turn = 1: the board now lies a quarter turn to the left, so the clamp holds it h wide and w deep. It stays in the middle.
 // With "tests":[[a,b,1],...] (pad numbers, 1 = connected) these are used instead of the automatic list.
 void cmdLoad(JsonDocument &m) {
-  float b = m["board"] | 0.0f;
+  float w = m["w"] | 0.0f, h = m["h"] | 0.0f;
   int turn = m["turn"] | 0;
-  if (!boardOk(b)) return fail("the board must be square, 60 to 160 mm");
+  if (!boardOk(w) || !boardOk(h)) return fail("the board must be 60 to 160 mm each way");
   if (turn != 0 && turn != 1) return fail("turn must be 0 or 1");
   std::vector<Pad> list;
   for (JsonArray o : m["pads"].as<JsonArray>()) {
     if (!o[0].is<float>() || !o[1].is<float>() || !o[2].is<int>() || (int)o[2] < 0 || (int)o[2] >= (int)MAX_PADS) return fail("a pad has a missing number");
     if (list.size() >= MAX_PADS) return fail("at most 400 pads");
-    list.push_back({ { o[0].as<float>() - b / 2, o[1].as<float>() - b / 2 }, o[2].as<int>() });
+    list.push_back({ { o[0].as<float>() - w / 2, o[1].as<float>() - h / 2 }, o[2].as<int>() });
   }
   if (list.size() < 2) return fail("no pads to test");
   std::vector<Test> made;
@@ -427,7 +455,8 @@ void cmdLoad(JsonDocument &m) {
   if (turn) for (Pad &p : list) p.p = quarterTurn(p.p);
   pads.swap(list);
   tests.swap(made);
-  padBoard = b;
+  padW = turn ? h : w;
+  padH = turn ? w : h;
   doneCount = 0;
   JsonDocument d;
   d["ok"] = true;
@@ -443,7 +472,7 @@ void cmdTest() {
   if (!armsOn) return fail("switch the arms on first");
   if (strcmp(clampState, "closed")) return fail("close the clamp first");
   if (tests.empty()) return fail("read a board first");
-  if (fabsf(clampBoard - padBoard) > 1.5f) return fail("the clamp is set for another board size");
+  if (fabsf(clampW - padW) > 1.5f || fabsf(clampH - padH) > 1.5f) return fail("the clamp is set for another board size");
   doneCount = 0;
   start(J_TEST);
 }
@@ -495,20 +524,23 @@ void handleCmd() {
     return fine();
   }
   if (c == "clampdir" || c == "trim") {
-    if (on[CLAMP_1] || on[CLAMP_2]) return fail("switch the motors off first");
+    for (int k : CLAMPS) if (on[k]) return fail("switch the motors off first");
+    int pad = m["pad"] | -1;
     if (c == "clampdir") sv.clampDir = -sv.clampDir;
-    else if (!(fabsf(sv.clampTrim[argSide] + argX) <= 4)) return fail("at most 4 mm: fit the gear one tooth further instead");
-    else sv.clampTrim[argSide] += argX;
+    else if (pad < 0 || pad > 3) return fail("no such pad");
+    else if (!(fabsf(sv.clampTrim[pad] + argX) <= 4)) return fail("at most 4 mm: fit the gear one tooth further instead");
+    else sv.clampTrim[pad] += argX;
     saveAll();
     return fine();
   }
   if (c == "open" || c == "close") {
-    float b = m["board"] | 0.0f;
-    if (!boardOk(b)) return fail("the board must be 60 to 160 mm");
-    if (c == "close" && strcmp(clampState, "open") && strcmp(clampState, "closed")) return fail("open the clamp first");
-    if (c == "close" && b != clampBoard) return fail("open the clamp for this board size first");
+    float w = m["w"] | 0.0f, h = m["h"] | 0.0f;
+    if (!boardOk(w) || !boardOk(h)) return fail("the board must be 60 to 160 mm each way");
+    if (c == "close" && !clampSet()) return fail("open the clamp first");
+    if (c == "close" && (w != clampW || h != clampH)) return fail("open the clamp for this board size first");
     if (probesDown) return fail(armsOn ? "raise the probes first" : "the probes may still be down: switch the arms on first, that raises them");
-    clampBoard = b;
+    clampW = w;
+    clampH = h;
     clampStop = false;
     keepMs = millis();
     return start(c == "open" ? J_CLAMP_OPEN : J_CLAMP_CLOSE);
@@ -566,7 +598,7 @@ void setup() {
   Serial.begin(115200);
 
   prefs.begin("v2tester", false);
-  if (prefs.getBytesLength("v2") != sizeof(sv) || prefs.getBytes("v2", &sv, sizeof(sv)) != sizeof(sv) || sv.version != 1) defaults();
+  if (prefs.getBytesLength("v2") != sizeof(sv) || prefs.getBytes("v2", &sv, sizeof(sv)) != sizeof(sv) || sv.version != 2) defaults();
   for (int k = 0; k < 2; k++) fitErr[k] = refitSaved(k);
 
   WiFi.persistent(false);

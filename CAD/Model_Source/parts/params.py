@@ -78,12 +78,15 @@ LIFT_N = 16; LIFT_R = LIFT_N / 2; SLOT_Y = 3.5
 RACK_X = SLD_C - SLD_X / 2                  # rear face = tooth tips
 PIN_X = RACK_X + 1 - LIFT_R; PIN_Z = HB + 30.0
 GUIDE_TOP = HB + 54.0; GW = 2.75
-# clamp: frame u along the diagonal (outwards), v across
+# clamp: 4 flat pads, one on every side of the board, each on its own MG90S. Any rectangle or circle ends up in the middle.
+# Frame of one pad: u outwards along its axis, v across. The key line runs D_K beside the axis, the pad face covers PAD_V0..PAD_V1.
 CL_N = 40; CL_R = CL_N / 2; CL_V = 8.0; KEY_W = 12.0; KEY_L = 36.0
 B_MIN, B_MID, B_MAX, OPEN_MAX = 60.0, 100.0, 160.0, 3.0   # small jaws below B_MID, large jaws from B_MID
-OFF_L, OFF_S = 8.0, 50.0                    # slide key behind the jaw corner: large and small jaws
-CL_U = (B_MID / math.sqrt(2) + B_MAX / math.sqrt(2) + OPEN_MAX) / 2 + OFF_L
-RACK_HALF = (B_MAX - B_MID) / math.sqrt(2) / 2 + OPEN_MAX / 2 + 8
+OFF_L = 8.0; OFF_S = OFF_L + (B_MID - B_MIN) / 2   # slide key behind the pad face: large and small pads
+D_K, PAD_V0, PAD_V1, LIP, LIP_T = 21.0, -17.0, -1.0, 1.5, 1.2   # key line from the axis, pad face across the key line, lip over the board and its thickness
+U0, U1 = B_MID / 2 + OFF_L, B_MAX / 2 + OPEN_MAX + OFF_L   # way of the slide key
+CL_U = 99.0                                 # clamp pinion, outside the way: the servo plates of the two axes miss each other
+RACK_A, RACK_B = 18.0, CL_U + 8 - U0         # rack from the key backwards and forwards
 RACK_T = 8.0; RACK_TOP = DECK_Z - DECK_T - FIT; CL_SERVO_TOP = RACK_TOP - RACK_T - 4.0   # case top of the clamp servo
 PLATE_U, PLATE_V, PLATE_H = 23.8, 3.0, 6.0  # sliding servo plate: half width, edge depth, thickness
 TIP_GAP, LINE_GAP, FAR = 15.0, 2.0, 35.0     # safe positions: tips 15 mm apart and each 2 mm from the diagonal, or tips 35 mm apart

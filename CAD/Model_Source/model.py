@@ -7,8 +7,9 @@ from parts.params import *
 from parts import printed as P, bought as Q
 from parts.arm import solve
 
-# What drives the size: the 300 mm base and the 60 to 160 mm square board. These values only move parts.
-BOARD = param(150.0, "Board side", min=B_MIN, max=B_MAX, step=1, unit="mm", group="Clamp")
+# What drives the size: the 300 mm base and boards from 60 x 60 to 160 x 160 mm, any rectangle. These values only move parts.
+BW = param(150.0, "Board width", min=B_MIN, max=B_MAX, step=1, unit="mm", group="Clamp")
+BH = param(100.0, "Board height", min=B_MIN, max=B_MAX, step=1, unit="mm", group="Clamp")
 OPEN = param(0.0, "Clamp opening", min=0, max=OPEN_MAX, step=0.5, unit="mm", group="Clamp")
 LX = param(-30.0, "Left probe X", min=-REACH, max=REACH, step=1, unit="mm", group="Left probe")
 LY = param(0.0, "Left probe Y", min=-REACH, max=REACH, step=1, unit="mm", group="Left probe")
@@ -28,12 +29,10 @@ def bought(name, p, color, group): add_part(name, p, color=color, alpha=1, role=
 
 crank_r, crank_f, rear, front = P.crank(1.5), P.crank(2.0), P.rear_follower(), P.front_follower()
 head, cap, slider, pod, bridge, wedge = P.head(), P.cap(), P.slider(), P.pod(), P.bridge(), P.wedge()
-SMALL = BOARD < B_MID; OFF = OFF_S if SMALL else OFF_L
-qa, qb, jaw, rack, plate = P.quarter(True), P.quarter(False), P.jaw(SMALL), P.clamp_rack(), P.clamp_plate()
+qa, qb, rack, plate = P.quarter(True), P.quarter(False), P.clamp_rack(), P.clamp_plate()
+PADS = {s: P.pad(s) for s in (True, False)}
 brg, ebrg, mg995, mg90s = Q.bearing(), Q.bearing(EB_D, EB_H, EB_B), Q.mg995(), Q.mg90s()
 SIDE, END = {c: P.side_wall(c) for c in (True, False)}, {c: P.end_wall(c) for c in (True, False)}
-shift = BOARD / math.sqrt(2) + OPEN + OFF - CL_U
-pinion = P.clamp_pinion(shift)
 
 if LX + LY > 0 or RX + RY < 0:
     raise ValueError("Left probe: bottom left half (X + Y at most 0). Right probe: top right half (X + Y at least 0)")
@@ -52,15 +51,16 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
         m = (lambda p: p) if cl else (lambda p: p.mirror("XZ")); e, en = (WE_WEDGE, "short") if cl else (WN_WEDGE, "long")
         printed(f"{side} {nm} side wall", t(SIDE[cl]), GREY, "Base"); printed(f"{side} {en} end wall", t(END[cl]), GREY, "Base")
         printed(f"{side} {nm} side wall wedge", t(m(P.wall_wedge(*WX_WEDGE))), GREEN, "Base"); printed(f"{side} {en} end wall wedge", t(m(P.SWAP(P.wall_wedge(*e)))), GREEN, "Base")
-    c = BOARD / 2 + OPEN / math.sqrt(2); gc = f"{side} clamp"
-    printed(f"{side} {'small' if SMALL else 'large'} jaw", t(jaw.translate((-c, -c, 0))), GREEN, gc)
-    printed(f"{side} clamp rack", t(P.to_diag(rack.translate((shift + CL_U, 0, 0)))), ORANGE, gc)
-    q = P.uv(shift + CL_U + P.KEY_PIN, 0); printed(f"{side} jaw pin", t(P.lock_pin(7).rotate((0, 0, 0), (1, 0, 0), 180).translate((*q, SEAT_Z - .4 + 3))), GREY, gc)
-    printed(f"{side} clamp plate pin", t(P.to_diag(P.lock_pin(14, THIN_D).rotate((0, 0, 0), (0, 1, 0), 90).translate((CL_U - PLATE_U - 11, P.PL_PIN, P.PL_Z + PLATE_H / 2)))), GREY, gc)
-    printed(f"{side} clamp pinion", t(P.to_diag(pinion)), ORANGE, gc)
-    printed(f"{side} clamp servo plate", t(P.to_diag(plate)), BLUE, gc)
-    bought(f"{side} clamp horn", t(P.to_diag(Q.small_horn(M_CL_ARM).rotate(*Z, math.degrees(shift / CL_R)).translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), METAL, gc)
-    bought(f"{side} clamp MG90S", t(P.to_diag(mg90s.translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), DARK, gc)
+    for ax, PM, size in (("side", P.XM, BW), ("front", P.YM, BH)):    # pad at the side of the board (moves along X) and at its front (along Y)
+        small = size < B_MID; face = size / 2 + OPEN; key = face + (OFF_S if small else OFF_L); shift = key - CL_U; gc = f"{side} clamp"
+        printed(f"{side} {ax} {'small' if small else 'large'} pad", t(PM(PADS[small].translate((face, 0, 0)))), GREEN, gc)
+        printed(f"{side} {ax} clamp rack", t(PM(rack.translate((key, 0, 0)))), ORANGE, gc)
+        printed(f"{side} {ax} pad pin", t(PM(P.lock_pin(7).rotate((0, 0, 0), (1, 0, 0), 180).translate((key + P.KEY_PIN, 0, SEAT_Z - .4 + 3)))), GREY, gc)
+        printed(f"{side} {ax} clamp plate pin", t(PM(P.lock_pin(14, THIN_D).rotate((0, 0, 0), (0, 1, 0), 90).translate((CL_U - PLATE_U - 11, P.PL_PIN, P.PL_Z + PLATE_H / 2)))), GREY, gc)
+        printed(f"{side} {ax} clamp pinion", t(PM(P.clamp_pinion(shift))), ORANGE, gc)
+        printed(f"{side} {ax} clamp servo plate", t(PM(plate)), BLUE, gc)
+        bought(f"{side} {ax} clamp horn", t(PM(Q.small_horn(M_CL_ARM).rotate(*Z, math.degrees(shift / CL_R)).translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), METAL, gc)
+        bought(f"{side} {ax} clamp MG90S", t(PM(mg90s.translate((CL_U, CL_V + CL_R, CL_SERVO_TOP)))), DARK, gc)
     # corner drives: the steering arm carries the head, the second arm joins it at the wrist
     for n, s, cr, o, a, e in (("steering", 1, crank_r, A, k["rc"], E), ("second", -1, crank_f, B, k["fc"], F)):
         m = (lambda p: p) if s == 1 else (lambda p: p.mirror("XZ")); gd = f"{side} {n} drive"
@@ -99,6 +99,6 @@ bought("ESP32 DevKit V1", P.to_wall(Q.esp32()), DARK, "Controller")
 plate_only, letters = P.name_plate(split=True)            # one printed piece, shown in two colours
 printed("Name plate", plate_only, BLUE, "Name plate"); add_part("Name plate letters", letters, color=(.96, .96, .96), group="Name plate")
 # the board, coloured by the probe that tests each half
-b = BOARD / 2
-for name, pts, col in (("Board half of the left probe", [(-b, -b), (b, -b), (-b, b)], (.05, .42, .25)), ("Board half of the right probe", [(b, b), (-b, b), (b, -b)], (.10, .55, .62))):
-    add_part(name, cq.Workplane("XY", origin=(0, 0, SEAT_Z)).polyline(pts).close().extrude(BOARD_T), color=col, alpha=1, role="reference", group="Board")
+rect = P.box(-BW / 2, BW / 2, -BH / 2, BH / 2, SEAT_Z, SEAT_Z + BOARD_T)
+for name, pts, col in (("Board half of the left probe", [(-400, -400), (400, -400), (-400, 400)], (.05, .42, .25)), ("Board half of the right probe", [(400, 400), (-400, 400), (400, -400)], (.10, .55, .62))):
+    add_part(name, rect.intersect(cq.Workplane("XY", origin=(0, 0, 0)).polyline(pts).close().extrude(200)), color=col, alpha=1, role="reference", group="Board")

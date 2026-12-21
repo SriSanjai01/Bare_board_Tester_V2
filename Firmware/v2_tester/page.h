@@ -32,13 +32,12 @@ textarea{width:100%;height:130px;font-family:ui-monospace,monospace;font-size:14
 <p id="fit" class="soft"></p></section>
 
 <section><h2>2. Clamp</h2>
-<p>Square boards only. Opening makes both jaws jump the first time. Hold Close until both jaws touch the board, then let go.</p>
-<div class="row"><label>Board side <input id="board" type="number" min="60" max="160" value="150"> mm</label>
+<p>Square, rectangular or round boards. Four pads, one on each side. The front and back pads close first and push the board to the middle, then the two side pads. Opening makes the pads jump the first time. Hold Close until all four pads touch the board, then let go.</p>
+<div class="row"><label>Width <input id="bw" type="number" min="60" max="160" value="150"> mm</label><label>Depth <input id="bh" type="number" min="60" max="160" value="100"> mm</label>
 <button id="open">Open</button><button id="close">Hold to close</button><span id="clamp" class="soft"></span></div>
-<p class="soft">60 to 99 mm: small jaws. 100 to 160 mm: large jaws.</p>
-<details><summary>Jaws wrong?</summary><p class="soft">Press Motors off first.</p><div class="row"><button data-do="clampdir">They move the wrong way</button>
-<button data-do="trim" data-side="0" data-x="0.5">Front left jaw 0.5 mm out</button><button data-do="trim" data-side="0" data-x="-0.5">0.5 mm in</button>
-<button data-do="trim" data-side="1" data-x="0.5">Back right jaw 0.5 mm out</button><button data-do="trim" data-side="1" data-x="-0.5">0.5 mm in</button></div></details></section>
+<p class="soft">Width: left to right, depth: front to back, as the board lies. Round board: its diameter both times. Each way 60 to 99 mm: small pads, 100 to 160 mm: large pads.</p>
+<details><summary>Pads wrong?</summary><p class="soft">Press Motors off first.</p><div class="row"><button data-do="clampdir">They move the wrong way</button></div>
+<div class="row"><button data-do="trim" data-pad="0" data-x="0.5">Left pad 0.5 mm out</button><button data-do="trim" data-pad="0" data-x="-0.5">0.5 mm in</button><button data-do="trim" data-pad="1" data-x="0.5">Right pad 0.5 mm out</button><button data-do="trim" data-pad="1" data-x="-0.5">0.5 mm in</button><button data-do="trim" data-pad="2" data-x="0.5">Front pad 0.5 mm out</button><button data-do="trim" data-pad="2" data-x="-0.5">0.5 mm in</button><button data-do="trim" data-pad="3" data-x="0.5">Back pad 0.5 mm out</button><button data-do="trim" data-pad="3" data-x="-0.5">0.5 mm in</button></div></details></section>
 
 <section><h2>3. Probe heights</h2>
 <p>Up: the tip is about 10 mm above the board. Down: the tip touches and its spring is pressed about 2 mm. The first press switches the motor on and it may jump.</p>
@@ -66,7 +65,7 @@ textarea{width:100%;height:130px;font-family:ui-monospace,monospace;font-size:14
 <label>Short tests <select id="all"><option value="1">All nets (complete)</option><option value="0">Only nets closer than 10 mm (faster)</option></select></label></div>
 <div class="two"><div id="plan" class="soft">No board yet.</div><svg id="map" viewBox="0 0 100 100" style="width:100%;max-width:260px" hidden role="img" aria-label="Pads of the board"></svg></div>
 <div class="row" style="margin-top:10px"><button class="go" id="run">Start test</button><button id="over">Only move above the first pair</button><button data-do="probes" data-n="1">Probes down</button><button data-do="probes" data-n="0">Probes up</button><button id="touch">Connected now?</button></div>
-<details><summary>Type tests by hand</summary><p class="soft">One test per line: name, x1, y1, x2, y2, connected or isolated. Millimetres from the front left corner of the board. The board side is the one in step 2.</p>
+<details><summary>Type tests by hand</summary><p class="soft">One test per line: name, x1, y1, x2, y2, connected or isolated. Millimetres from the front left corner of the board. The board size is the one in step 2.</p>
 <textarea id="list" aria-label="Test list" placeholder="T1, 40, 40, 110, 110, connected"></textarea><button id="typed">Use these tests</button></details>
 <p id="sum" class="soft"></p><label id="onlybad" hidden><input type="checkbox" id="bad" checked> Show only problems</label>
 <table id="res" hidden><thead><tr><th>Pads</th><th>Net</th><th>Result</th></tr></thead><tbody></tbody></table></section>
@@ -76,7 +75,8 @@ textarea{width:100%;height:130px;font-family:ui-monospace,monospace;font-size:14
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s);let S={},cross=0,shown=0,note='',running=false;
 const M=[['Left arm, front motor (GPIO16)','Fit the crank as close as the teeth allow: point it straight towards you.'],['Left arm, back motor (GPIO17)','Fit the crank as close as the teeth allow: point it at the base, then turn it about 30° away from you.'],['Right arm, back motor (GPIO18)','Fit the crank as close as the teeth allow: point it straight away from you.'],['Right arm, front motor (GPIO19)','Fit the crank as close as the teeth allow: point it at the base, then turn it about 30° towards you.'],
 ['Left probe up/down (GPIO21)','Push the slider to the middle of its travel, about 6 mm below the top, then fit the gear.'],['Right probe up/down (GPIO22)','Push the slider to the middle of its travel, about 6 mm below the top, then fit the gear.'],
-['Clamp, front left (GPIO25)','Fit the gear with the jaw where a 132 mm board would touch it (large jaws), or 73 mm (small jaws).'],['Clamp, back right (GPIO26)','Fit the gear with the jaw where a 132 mm board would touch it (large jaws), or 73 mm (small jaws).']];
+['Clamp, left pad (GPIO25)','Fit the gear with the pad where a board 133 mm wide would touch it (large pads), or 93 mm (small pads).'],['Clamp, right pad (GPIO26)','Fit the gear with the pad where a board 133 mm wide would touch it (large pads), or 93 mm (small pads).'],
+['Clamp, front pad (GPIO27)','Fit the gear with the pad where a board 133 mm deep would touch it (large pads), or 93 mm (small pads).'],['Clamp, back pad (GPIO13)','Fit the gear with the pad where a board 133 mm deep would touch it (large pads), or 93 mm (small pads).']];
 function say(t,e){const m=$('#msg');m.textContent=t;m.className=e?'err':''}
 async function get(p){const r=await fetch(p,{signal:AbortSignal.timeout(4000)});return r.json()}
 async function cmd(o){try{const r=await fetch('/cmd',{method:'POST',headers:{'X-V2':'1','Content-Type':'application/json'},body:JSON.stringify(o),signal:AbortSignal.timeout(4000)}),d=await r.json();note=d.error||'';if(note)say(note,1);return d}catch(e){note='';say('No answer from the tester. Is this device on the V2-Tester Wi-Fi?',1);return{error:'lost'}}}
@@ -84,29 +84,30 @@ M.forEach((m,i)=>$('#motor').add(new Option(m[0],i)));const showFit=()=>$('#fit'
 $('#centre').onclick=()=>cmd({do:'centre',n:+$('#motor').value});
 ['Left probe','Right probe'].forEach((n,k)=>{const d=document.createElement('div');d.innerHTML=`<strong>${n}</strong> <span class="soft" id="h${k}"></span><div class="row" style="margin-top:6px">`+[-5,-1,1,5].map(x=>`<button data-do="lift" data-side="${k}" data-x="${x}" aria-label="${n} ${x} degrees">${x>0?'+':'−'}${Math.abs(x)}°</button>`).join('')+`<button data-do="saveup" data-side="${k}">Save as up</button><button data-do="savedown" data-side="${k}">Save as down</button></div>`;$('#lifts').append(d)});
 for(let i=0;i<5;i++){const b=document.createElement('button');b.onclick=()=>{cross=i;draw();cmd({do:'cross',side:+$('#arm').value,n:i})};$('#crosses').append(b)}
-all('[data-do]').forEach(b=>b.onclick=()=>{const o={do:b.dataset.do};for(const k of['side','x','n'])if(k in b.dataset)o[k]=+b.dataset[k];cmd(o)});
+all('[data-do]').forEach(b=>b.onclick=()=>{const o={do:b.dataset.do};for(const k of['side','x','n','pad'])if(k in b.dataset)o[k]=+b.dataset[k];cmd(o)});
 all('[data-jog]').forEach(b=>b.onclick=()=>{const[x,y]=b.dataset.jog.split(','),s=+$('#step').value;cmd({do:'jog',side:+$('#arm').value,x:x*s,y:y*s})});
 $('#arm').onchange=()=>{cross=0;draw()};
 $('#savecross').onclick=async()=>{const d=await cmd({do:'savecross',side:+$('#arm').value,n:cross});if(d.ok){note='Saved cross '+(cross+1);say(note)}};
 $('#clearcross').onclick=()=>cmd({do:'clearcross',side:+$('#arm').value});
-$('#open').onclick=()=>cmd({do:'open',board:+$('#board').value});
+const size=()=>({w:+$('#bw').value,h:+$('#bh').value});
+$('#open').onclick=()=>cmd({do:'open',...size()});
 let hold=0;const c=$('#close');
-async function grip(e){e.preventDefault();if(hold)return;hold=1;const d=await cmd({do:'close',board:+$('#board').value});if(d.error){hold=0;return}if(!hold){cmd({do:'release'});return}hold=setInterval(()=>cmd({do:'keep'}),250)}
+async function grip(e){e.preventDefault();if(hold)return;hold=1;const d=await cmd({do:'close',...size()});if(d.error){hold=0;return}if(!hold){cmd({do:'release'});return}hold=setInterval(()=>cmd({do:'keep'}),250)}
 function letgo(){if(!hold)return;clearInterval(hold);hold=0;cmd({do:'release'})}
 c.onpointerdown=grip;for(const n of['pointerup','pointerleave','pointercancel','blur'])c.addEventListener(n,letgo);addEventListener('blur',letgo);
 c.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat)grip(e)};c.onkeyup=letgo;c.oncontextmenu=e=>e.preventDefault();
 let text='',P=[],N=[],C=[0,0,0];
 const plan=t=>$('#plan').textContent=t;
-async function load(side,tests,extra){const nets=new Map();P.forEach(p=>{if(!nets.has(p.net))nets.set(p.net,nets.size)});const turn=tests?0:+$('#turn').value;
-const o={do:'load',board:side,turn,all:+$('#all').value,pads:P.map(p=>[+p.x.toFixed(2),+p.y.toFixed(2),nets.get(p.net)])};if(tests)o.tests=tests;const d=await cmd(o);if(d.error){plan(d.error);return}
-$('#board').value=side;shown=0;C=[0,0,0];$('#res tbody').textContent='';$('#res').hidden=$('#onlybad').hidden=true;$('#sum').textContent='';map(side,turn);
-const left=d.opensLeft+d.shortsLeft;plan(`Board ${side} mm, ${P.length} pads, ${nets.size} nets. Open tests: ${d.opens}. Short tests: ${d.shorts}. About ${Math.max(1,Math.round((d.opens+d.shorts)*SEC/60))} min.`+(extra||'')+(left?` Not reachable ${turn?'in either position':'like this'}: ${d.opensLeft} open and ${d.shortsLeft} short tests.`+(turn?' Check these with a multimeter.':' Afterwards turn the board a quarter turn to the left, choose that position and test again.'):tests?'':o.all?' Every net and every two nets are covered.':'')+(tests||o.all?'':' Shorts between nets further apart are NOT tested.'))}
+async function load(w,h,tests,extra){const nets=new Map();P.forEach(p=>{if(!nets.has(p.net))nets.set(p.net,nets.size)});const turn=tests?0:+$('#turn').value;
+const o={do:'load',w,h,turn,all:+$('#all').value,pads:P.map(p=>[+p.x.toFixed(2),+p.y.toFixed(2),nets.get(p.net)])};if(tests)o.tests=tests;const d=await cmd(o);if(d.error){plan(d.error);return}
+$('#bw').value=turn?h:w;$('#bh').value=turn?w:h;shown=0;C=[0,0,0];$('#res tbody').textContent='';$('#res').hidden=$('#onlybad').hidden=true;$('#sum').textContent='';map(w,h,turn);
+const left=d.opensLeft+d.shortsLeft;plan(`Board ${w} x ${h} mm, ${P.length} pads, ${nets.size} nets. Open tests: ${d.opens}. Short tests: ${d.shorts}. About ${Math.max(1,Math.round((d.opens+d.shorts)*SEC/60))} min.`+(extra||'')+(left?` Not reachable ${turn?'in either position':'like this'}: ${d.opensLeft} open and ${d.shortsLeft} short tests.`+(turn?' Check these with a multimeter.':' Afterwards turn the board a quarter turn to the left, choose that position and test again.'):tests?'':o.all?' Every net and every two nets are covered.':'')+(tests||o.all?'':' Shorts between nets further apart are NOT tested.'))}
 const SEC=4.5;
-function map(side,turn){const m=$('#map');m.hidden=false;m.setAttribute('viewBox',`-2 -2 ${side+4} ${side+4}`);const xy=p=>turn?[side-p.y,side-p.x]:[p.x,side-p.y];
-m.innerHTML=`<rect width="${side}" height="${side}" fill="#e6efec" stroke="#5b6b72" stroke-width=".6"/><path d="M0 0L${side} ${side}" stroke="#5b6b72" stroke-width=".5" stroke-dasharray="3 3"/>`+P.map(p=>{const[x,y]=xy(p);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${side/75}" fill="#0b6b57"/>`}).join('')}
-async function read(){if(!text)return;try{const b=readBoard(text,$('#side').value=='1');P=b.pads;await load(b.side,null,b.other?` ${b.other} pads are on the other side and need their own test.`:'')}catch(e){P=[];$('#map').hidden=true;plan(e.message)}}
+function map(w,h,turn){const m=$('#map');m.hidden=false;const W=turn?h:w,H=turn?w:h,c=Math.min(W,H)/2;m.setAttribute('viewBox',`-2 -2 ${W+4} ${H+4}`);const xy=p=>turn?[h-p.y,w-p.x]:[p.x,h-p.y];
+m.innerHTML=`<rect width="${W}" height="${H}" fill="#e6efec" stroke="#5b6b72" stroke-width=".6"/><path d="M${W/2-c} ${H/2-c}L${W/2+c} ${H/2+c}" stroke="#5b6b72" stroke-width=".5" stroke-dasharray="3 3"/>`+P.map(p=>{const[x,y]=xy(p);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(W,H)/75}" fill="#0b6b57"/>`}).join('')}
+async function read(){if(!text)return;try{const b=readBoard(text,$('#side').value=='1');P=b.pads;await load(b.w,b.h,null,b.other?` ${b.other} pads are on the other side and need their own test.`:'')}catch(e){P=[];$('#map').hidden=true;plan(e.message)}}
 $('#file').onchange=async e=>{const f=e.target.files[0];if(f){text=await f.text();read()}};for(const i of['#side','#turn','#all'])$(i).onchange=read;
-$('#typed').onclick=()=>{const t=[];P=[];for(const l of $('#list').value.split('\n')){if(!l.trim())continue;const p=l.split(',').map(s=>s.trim()),n=p.slice(1,5).map(Number);if(p.length!=6||p.slice(1,5).some(s=>s==='')||n.some(isNaN)||!/^(connected|isolated)$/i.test(p[5])){say('Cannot read this line: '+l,1);return}const i=P.length;P.push({name:p[0]+' first',net:p[0]+'a',x:n[0],y:n[1]},{name:p[0]+' second',net:p[0]+'b',x:n[2],y:n[3]});t.push([i,i+1,/^c/i.test(p[5])?1:0])}if(!t.length)return say('Type at least one test',1);text='';load(+$('#board').value,t)};
+$('#typed').onclick=()=>{const t=[];P=[];for(const l of $('#list').value.split('\n')){if(!l.trim())continue;const p=l.split(',').map(s=>s.trim()),n=p.slice(1,5).map(Number);if(p.length!=6||p.slice(1,5).some(s=>s==='')||n.some(isNaN)||!/^(connected|isolated)$/i.test(p[5])){say('Cannot read this line: '+l,1);return}const i=P.length;P.push({name:p[0]+' first',net:p[0]+'a',x:n[0],y:n[1]},{name:p[0]+' second',net:p[0]+'b',x:n[2],y:n[3]});t.push([i,i+1,/^c/i.test(p[5])?1:0])}if(!t.length)return say('Type at least one test',1);text='';load(+$('#bw').value,+$('#bh').value,t)};
 $('#run').onclick=async()=>{const d=await cmd({do:'test'});if(d.ok){shown=0;C=[0,0,0];$('#res tbody').textContent='';$('#res').hidden=$('#onlybad').hidden=false;running=true}};
 $('#over').onclick=()=>cmd({do:'over',n:0});
 $('#bad').onchange=()=>all('#res .PASS').forEach(c=>c.parentNode.hidden=$('#bad').checked);
