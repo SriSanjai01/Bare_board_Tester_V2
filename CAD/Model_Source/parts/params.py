@@ -37,7 +37,7 @@ NP_W, NP_T, NP_X, NP_Z0, NP_Z1 = 136.0, 4.0, 78.0, 2.0, 75.0   # width, thicknes
 NP_S, NP_G, NP_UP = 47.0, 20.0, 1.5                  # dovetails from the centre, bottom stop of their grooves, height of the letters
 NP_TITLE = 9.0; NP_SMALL = NP_TITLE / PHI             # height of the capitals
 TITLE = ("BARE", "BOARD", "TESTER")
-NAMES = ("Sri Sanjai A (3rd yr ECE)", "Vinith M K (3rd yr EEE)", "Tejhaswini B S (3rd yr ECE)", "Dinesh P (3rd yr ECE)")
+NAMES = ("Designed by", "Sri Sanjai A (3rd yr ECE)")
 # arms (found by a search over reach, angle error and clearances)
 SHX, SHY = 246.0, 54.0      # shoulder shafts
 L1, L2 = 120.0, 196.0        # crank, follower

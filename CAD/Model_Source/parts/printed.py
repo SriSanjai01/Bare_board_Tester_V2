@@ -270,8 +270,9 @@ def name_plate(split=False):
     """In place on the front wall. split: plate and letters apart, to show them in two colours. Slides down into two grooves and rests on their ends."""
     y = -HALF - .1; p = box(NP_X - NP_W / 2, NP_X + NP_W / 2, y - NP_T, y, NP_Z0, NP_Z1).edges("|Y").fillet(3)
     for e in (-1, 1): p = p.union(WP("XY", origin=(0, 0, NP_G + GAP)).polyline([(NP_X + e * NP_S + b, -HALF + a) for a, b in dove(ED_N, ED_W, ED_D, over=.2)]).close().extrude(NP_Z1 - NP_G - GAP))
-    pitch = NP_TITLE; block = NP_TITLE + NP_TITLE + 3 * pitch + NP_SMALL; m = (NP_Z1 - NP_Z0 - block) / 2   # same margin on all sides
-    x0, x1 = NP_X - NP_W / 2 + m, NP_X + NP_W / 2 - m; z = NP_Z1 - m - NP_TITLE
+    pitch = NP_TITLE; block = NP_TITLE + NP_TITLE + (len(NAMES) - 1) * pitch + NP_SMALL; m = (NP_Z1 - NP_Z0 - block) / 2   # text block in the middle, top to bottom
+    mx = (NP_Z1 - NP_Z0 - (2 * NP_TITLE + 3 * pitch + NP_SMALL)) / 2   # side margin as for four lines of names
+    x0, x1 = NP_X - NP_W / 2 + mx, NP_X + NP_W / 2 - mx; z = NP_Z1 - m - NP_TITLE
     w = [name_text(s, NP_TITLE, "left", 0, z) for s in TITLE]; gap = (x1 - x0 - sum(v for _, v in w)) / 2; x = x0; solids = []
     assert gap > 4, f"title too wide: gap {gap:.1f}"
     for t, v in w: solids += t.translate(cq.Vector(x, 0, 0)).Solids(); x += v + gap      # justified: equal gaps, both ends on the margin

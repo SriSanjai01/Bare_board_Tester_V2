@@ -45,7 +45,7 @@ const JOBS = [
   [/staple/, 'Clips the servo into its bracket.'],
   [/shoulder bridge/, 'Joins the two drive brackets of an arm.'],
   [/esp32|ESP32/, 'ESP32 DevKit V1 holder on the front wall.'],
-  [/name plate|Name plate/, 'Name plate with the team names. Slides into two grooves.'],
+  [/name plate|Name plate/, "Name plate with the designer's name. Slides into two grooves."],
   [/[Bb]oard/, 'The bare board under test, 150 × 100 mm here.'],
 ];
 const parts = {};   // name -> { node, wrap, mesh list, group }
