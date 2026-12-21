@@ -8,7 +8,7 @@
  * Sensors: an AS5600 angle sensor on every arm crank (through a TCA9548A, they all have the same address) and a touch
  * sensor on each probe. The angle sensors say where the arms are at any time: at switch-on, during every move
  * (a blocked or slipped arm stops at once) and at the end of every move (the motors are corrected until the tip is
- * within 0.15 mm). The touch sensors say whether each needle really landed, and at which height.
+ * within 0.25 mm). The touch sensors say whether each needle really landed, and at which height.
  *
  * No motor gets a signal at power-up. Before the angle sensors are calibrated, the FIRST signal makes a motor jump,
  * so the arms must be parked by hand. Afterwards each motor starts where its arm stands.

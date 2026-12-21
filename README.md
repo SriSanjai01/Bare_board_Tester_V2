@@ -9,6 +9,8 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 
 ![V2 model](Images/preview.png)
 
+**Build and verification pack** (parts with MPNs, every printed part, wiring schematics, ESP32 pinout, firmware): [PDF](Docs/V2_Build_Pack.pdf) · [Word](Docs/V2_Build_Pack.docx)
+
 - The board is split by a 45 degree line through its middle. One probe tests each half.
 - Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
@@ -82,7 +84,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | TCA9548A I2C multiplexer board (the four AS5600 share one address) | 1 |
 | ITR9608 slot sensor (5 mm slot) | 2 |
 | Small compression spring, about 3 mm across and 6 mm long (from a pen) | 2 |
-| Resistor 10 kohm (touch sensor pull-up) and 220 ohm (its LED) | 2 each |
+| Resistor 10 kohm (touch sensor pull-up) and 100 ohm (its LED, about 20 mA) | 2 each |
 
 ## 3. Wire
 
