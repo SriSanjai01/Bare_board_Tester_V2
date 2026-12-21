@@ -12,11 +12,12 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 - The board is split by a 45 degree line through its middle. One probe tests each half.
 - Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
+- **Position sensing.** A magnetic angle sensor (AS5600) on every arm crank reads where each arm really is, after the gears and the horn. Every move is watched and every landing is corrected until the tip is within 0.25 mm of the target. A blocked arm or a slipped horn stops the arms within a few degrees, and the arms start where they stand at power-up, with no parking by hand. A touch sensor on each probe checks that the needle really landed, and at the right height. Before each test the probes feel the board edges, so the firmware knows where the board lies and how big it is.
 - The dashboard reads the KiCad layout and follows its routed copper. A coordinate file (IPC-D-356 or position file) double-checks every pad. The ESP32 probes pair after pair, and opens and shorts show up live.
 
 ## 1. Print
 
-36 files, 102 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
+39 files, 114 pieces, about 1.7 to 2.7 kg of filament. PLA or PETG, 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is already the right way up, in millimetres. Largest piece: 210 mm.
 
 **Print one each of these first to test the fit:** `deck_with_slot`, `side_wall_front`, `drive_bracket_A`, `wedge`, `motor_staple`, `pin_staple`, `slider`, `head_frame`. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its tray.
 
@@ -31,14 +32,14 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | [`wedge`](3D_Print_STL/wedge_x12.stl) | 12 | 10 x 38 x 20 |  |
 | [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 86 |  |
 | [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 86 |  |
-| [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 59 x 79 x 28 |  |
+| [`shoulder_bridge`](3D_Print_STL/shoulder_bridge_x4.stl) | 4 | 63 x 84 x 36 | holds the angle sensor |
 | [`steering_crank`](3D_Print_STL/steering_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
 | [`second_crank`](3D_Print_STL/second_crank_x2.stl) | 2 | 148 x 30 x 39 |  |
 | [`steering_follower`](3D_Print_STL/steering_follower_x2.stl) | 2 | 140 x 140 x 22 |  |
 | [`second_follower`](3D_Print_STL/second_follower_x2.stl) | 2 | 164 x 164 x 21 |  |
-| [`head_frame`](3D_Print_STL/head_frame_x2.stl) | 2 | 108 x 27 x 46 |  |
+| [`head_frame`](3D_Print_STL/head_frame_x2.stl) | 2 | 104 x 27 x 46 |  |
 | [`wrist_cap`](3D_Print_STL/wrist_cap_x2.stl) | 2 | 71 x 20 x 8 |  |
-| [`slider`](3D_Print_STL/slider_x2.stl) | 2 | 18 x 14 x 63 | standing, use a brim |
+| [`slider`](3D_Print_STL/slider_x2.stl) | 2 | 24 x 16 x 63 | standing, use a brim; holds the touch sensor |
 | [`lift_pinion`](3D_Print_STL/lift_pinion_x2.stl) | 2 | 18 x 18 x 11 |  |
 | [`clamp_rack`](3D_Print_STL/clamp_rack_x2.stl) | 2 | 67 x 16 x 19 |  |
 | [`clamp_rack_mirror`](3D_Print_STL/clamp_rack_mirror_x2.stl) | 2 | 67 x 16 x 19 |  |
@@ -58,6 +59,9 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | [`pin_esp32`](3D_Print_STL/pin_esp32_x1.stl) | 1 | 7 x 7 x 17 |  |
 | [`pin_head`](3D_Print_STL/pin_head_x2.stl) | 2 | 8 x 8 x 36 | standing, use a brim |
 | [`name_plate`](3D_Print_STL/name_plate_x1.stl) | 1 | 136 x 10 x 73 | standing, use a brim |
+| [`probe_collar`](3D_Print_STL/probe_collar_x2.stl) | 2 | 5 x 5 x 1.5 | glued on the probe holder |
+| [`probe_flag`](3D_Print_STL/probe_flag_x2.stl) | 2 | 2.6 x 2.6 x 3 | glued on the top of the probe holder |
+| [`pin_sensor`](3D_Print_STL/pin_sensor_x8.stl) | 8 | 7 x 7 x 8 | keep the angle sensor boards in |
 
 ## 2. Buy
 
@@ -74,6 +78,11 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | 5 V supply for the motors, about 10 A (estimate) | 1 |
 | Capacitor 1000 uF, 10 V or more | 1 |
 | Resistor 1 kohm | 2 |
+| AS5600 magnetic angle sensor board, with its 6 x 2.5 mm diametric magnet (board about 23 x 23 mm: measure yours) | 4 |
+| TCA9548A I2C multiplexer board (the four AS5600 share one address) | 1 |
+| ITR9608 slot sensor (5 mm slot) | 2 |
+| Small compression spring, about 3 mm across and 6 mm long (from a pen) | 2 |
+| Resistor 10 kohm (touch sensor pull-up) and 220 ohm (its LED) | 2 each |
 
 ## 3. Wire
 
@@ -84,6 +93,15 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 | Probe up/down: left, right | GPIO21, GPIO22 |
 | Clamp pads: left, right, front, back | GPIO25, GPIO26, GPIO27, GPIO13 |
 | Probe wires, each through 1 kohm: left, right | GPIO32, GPIO33 |
+| I2C to the TCA9548A: SDA, SCL (3.3 V) | GPIO23, GPIO4 |
+| Angle sensors on the TCA9548A channels 0, 1, 2, 3 | left front, left back, right back, right front crank |
+| Touch sensors (output, 10 kohm to 3.3 V): left, right | GPIO34, GPIO35 |
+
+| Angle sensor over each crank | Touch sensor over each needle |
+|---|---|
+| ![Angle sensor](Images/sensor_angle.png) | ![Touch sensor](Images/sensor_touch.png) |
+
+The touch sensor reads HIGH when the beam is blocked, i.e. when the needle has landed. A cut wire or a dead sensor also reads HIGH while the probe is up, and the firmware stops before it trusts it. The sensors run from the ESP32's 3.3 V. The existing motor pins are unchanged.
 
 Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.
 
@@ -131,17 +149,23 @@ UPLOAD
 FIRST SET-UP (the page leads you through it)
 1. Fit the parts: centre one motor at a time, then push its part on.
 2. Clamp: type the width and depth of the board, Open, then hold Close until all four pads touch.
-3. Probe heights: save Up and Down for both probes.
-4. Arms: by hand, put each tip above its cross 1. Then switch on.
-5. Calibrate: 5 crosses for each arm, with the printed cross sheet.
+3. Probe heights, with a board in the clamp: save Up, then Down (the needle pushed up about 1.5 mm),
+   then Measure touch for both probes.
+4. Arms, the first time only: by hand, put each tip above its cross 1. Then switch on.
+5. Calibrate: 5 crosses for each arm, with the printed cross sheet. This also calibrates the angle sensors.
+   Clamp trims: open for 100 mm and measure the pads, then open for 160 mm and measure again.
 6. Board files: choose the layout (.kicad_pcb) and, if you have it, the coordinate file. Then Live test > Start test.
 The set-up stays saved when the power is off.
 
 EVERY TIME YOU SWITCH ON
-Put the arms above cross 1 by hand first. The motors jump to that place at full speed.
+Nothing to do: the angle sensors know where the arms are and each motor starts where its arm stands.
+If the page says a crank "jumped" when its motor started, its horn has slipped on the motor shaft:
+tighten the horn screw, then press Relearn (the crosses stay).
 
 SAFETY
 Motors off cuts the signal to all motors. Stop raises the probes and stops.
+A blocked arm, a slipped horn, a probe that sticks, a sensor that does not answer: the arms stop and switch off,
+and the page says which part and what to check.
 Keep the motor supply switch in reach. Keep fingers away from the arms and gears.
 Try it the first time without a board and with the probes taken out.
 
@@ -159,7 +183,10 @@ HOW THE TEST WORKS
    Pads joined by copper must be connected, all other pads must be apart.
    It warns about nets that are not fully routed and about copper that joins two nets (a closed solder jumper,
    a net tie, a short in the layout). "What should connect: Net names only" uses the KiCad net names instead.
-3. The x and y of every pad go to the ESP32. It moves the two probes there pair after pair (plan.h):
+3. The x and y of every pad go to the ESP32. First each probe feels two board edges, away from the clamp lips:
+   the firmware then knows where the board really lies (every pad is moved by that much) and that it has the
+   loaded size. Edges beyond the probes' reach (boards wider than about 144 mm) rely on the clamp trims.
+   Then it moves the two probes there pair after pair (plan.h):
   should be connected, is not  = OPEN
   should be apart, touches     = SHORT
 4. The Live test page shows the pair being probed on the board map, the counts, the time left and every fault.
@@ -173,9 +200,10 @@ The example has 6 nets left partly unrouted on purpose, so the routing warning s
 LIMITS
 Boards 60 to 160 mm each way, at most 400 pads and 1500 tests. One side of the board at a time.
 The outer 5 mm of a 160 mm board cannot be reached.
-The two pads of a test must be on different sides of the 45 degree line, at least 20 mm apart (38 mm close to that line).
+The two pads of a test must be on different sides of the 45 degree line, at least 22 mm apart (40 mm close to that line).
 The page says how many tests are not possible. Check those with a multimeter.
-Cheap servos miss small pads. Expect to need pads of several millimetres until the real accuracy is measured.
+In the simulation (realistic servo errors, sensor noise and magnet errors) the needle landed within 0.6 mm of the pad
+centre. That is a simulation: the real accuracy is not measured yet. Start with pads of 1.5 mm or more.
 ```
 
 ### The dashboard

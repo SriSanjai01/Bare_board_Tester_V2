@@ -67,7 +67,7 @@ const Link = (() => {
 const Demo = (() => {
   let S, tests = [], pads = [], job = null, faults = null;
   const fresh = () => ({ busy: false, armsOn: true, heights: true, ready: true, clamp: 'open', probes: 'up', armDir: 0, clampDir: 0, trim: [0, 0, 0, 0],
-    up: [true, true], down: [true, true], liftOn: [true, true], tip: [[0, 0], [0, 0]], fit: [0.6, 0.7], calibrated: [true, true],
+    up: [true, true], down: [true, true], liftOn: [true, true], tip: [[0, 0], [0, 0]], fit: [0.6, 0.7], calibrated: [true, true], touchRef: [true, true], touch: [false, false], sensors: true, raw: [212.4, 97.1, 33.8, 281.5], sensorFit: [0.1, 0.1],
     cross: [[true, true, true, true, true], [true, true, true, true, true]], us: [1500, 1500, 1500, 1500, 1200, 1200, 1500, 1500, 1500, 1500], done: 0, total: 0, current: -1 });
   function reset() { S = fresh(); tests = []; pads = []; job = null; }
   function plan(all) {

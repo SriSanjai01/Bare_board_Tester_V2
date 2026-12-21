@@ -31,7 +31,8 @@ def crank(ring):
     c = c.cut(box(-HORN_SHORT - GAP, HORN_LONG + GAP, -HORN_W / 2 - GAP, HORN_W / 2 + GAP, Z0 - 1, Z0 + HORN_T + GAP))   # the servo horn drops in, its shape turns the crank
     c = c.cut(disc(0, 0, HORN_HUB / 2 + GAP, Z0 - 1, 7))                                                             # hub and horn screw head
     c = c.cut(disc(L1, 0, 7.0, Z0 - 1, 9.2)).cut(disc(L1, 0, EB_PIN / 2, Z0, 40))
-    return c
+    return c.cut(disc(0, 0, MAG_D / 2 + .1, STUB_TOP - MAG_H - .1, 5))                                             # the sensor magnet
+STUB_TOP = TOP_BRG + EB_H
 def bearing_bores(b, x, z, h, seat=BRG_SEAT, t=BRG_H, mid=6.0):
     return b.cut(disc(x, 0, seat / 2, z - 1, t + 1)).cut(disc(x, 0, seat / 2, z + h - t, t + 1)).cut(disc(x, 0, mid, z - 1, h + 2))
 ELBOW = (EB_SEAT, EB_H, 8.0)
@@ -73,6 +74,20 @@ def cap():
     rail = WP("YZ", origin=(-NOSE - TAIL_1, 0, CAP_Z)).polyline([(y, -x) for x, y in dove(HT_N, HT_W, HT_D)]).close().extrude(TAIL_1 - TAIL_0 - 1)
     return c.union(rail).cut(disc(-NOSE - TAIL_PIN, 0, LOCK_HOLE / 2, CAP_Z - 5, 12))
 LIFT_PLANE = lambda x, y, z: cq.Plane(origin=(x, y, z), xDir=(0, 0, 1), normal=(0, -1, 0))   # rack frame -> head frame
+# touch sensor on the slider: the receptacle floats up PR_TRAVEL in the foot, held down by a small spring between a collar on
+# it and a ledge. The slot sensor sits right over the needle; the receptacle's top end, with a flag tube on it, rises into
+# its beam when the needle lands. The sensor slides 3 mm up and down in its pocket: set it so it switches 0.3 to 0.8 mm up
+# (the status page shows the touch), then a drop of glue. Everything stays in front of the guide (x > HOOD_X0).
+HOOD_X0 = RACK_X + SLD_X + FIT + GW + .8          # 0.8 mm in front of the guide
+COL_Z0 = HB + 7; COL_Z1 = COL_Z0 + 1.5; LEDGE = (HB + 12.5, HB + 14.0); OPT_Z0 = LEDGE[1]; POCKET_Z1 = OPT_Z0 + OPT_H + 3
+HOOD_X1 = OPT_W / 2 + GAP + 1.2; HOOD_Y = OPT_L / 2 + GAP + 1.2; HOOD_Z1 = POCKET_Z1 + 1.2
+FLAG = (HB + 13.5, HB + 16.5)                     # flag tube on the receptacle's top end (HB + 15.5): 1 mm above it, wire out of its side
+def probe_collar():
+    """Glued on the receptacle, underside 18 mm above its lower end. Rest position. The spring sits on it."""
+    return disc(0, 0, 2.5, COL_Z0, COL_Z1 - COL_Z0).cut(disc(0, 0, PR_HOLE / 2, COL_Z0 - 1, 5))
+def probe_flag():
+    """Glued on the receptacle's top end. The wire comes out of the slot."""
+    return disc(0, 0, 1.3, FLAG[0], FLAG[1] - FLAG[0]).cut(disc(0, 0, PR_HOLE / 2, FLAG[0] - 1, 9)).cut(box(0, 2, -.5, .5, FLAG[1] - 1.5, FLAG[1] + 1))
 def slider():
     """Raised position. Teeth sit in a slot, the flat strips beside them run on the guide."""
     top = HB + 62; y = SLD_Y / 2; x0, x1 = RACK_X, RACK_X + SLD_X; foot = WP("XY", origin=(0, 0, HB - 1)).polyline([(x1 - 1, -y), (x1, -y), (3, -3), (3, 3), (x1, y), (x1 - 1, y)]).close().extrude(8)
@@ -80,7 +95,16 @@ def slider():
     lo, hi = PIN_Z - 10, PIN_Z + LIFT + 10
     s = s.cut(box(x0 - 1, x0 + 2.25, -SLOT_Y, SLOT_Y, lo, hi))
     teeth = WP(LIFT_PLANE(x0 + 1, SLOT_Y + .2, PIN_Z)).polyline(rack_points(lo - PIN_Z, hi - PIN_Z, -3)).close().extrude(2 * SLOT_Y + .4)
-    return s.union(teeth).cut(disc(0, 0, PR_HOLE / 2, HB - 5, 30))
+    s = s.union(teeth)
+    ox, oy = OPT_W / 2 + GAP / 4, OPT_L / 2 + GAP / 4                                     # press fit, slides with a push
+    s = s.union(box(HOOD_X0, HOOD_X1, -HOOD_Y, HOOD_Y, HB - 1, COL_Z0))                   # base in front of the guide: the collar rests on it
+    s = s.union(box(x1 - 1, HOOD_X0 + .01, -3, 3, HB - 1, COL_Z0))
+    for e in (-1, 1): s = s.union(box(HOOD_X0, HOOD_X1, *sorted((e * (oy + .05), e * HOOD_Y)), HB - 1, HOOD_Z1))   # side walls up to the hood
+    s = s.union(box(HOOD_X0, HOOD_X1, -HOOD_Y, HOOD_Y, LEDGE[0], HOOD_Z1))               # ledge and hood
+    s = s.cut(disc(0, 0, 1.5, LEDGE[0] - 1, 3))                                           # receptacle and flag through the ledge
+    s = s.cut(box(-ox, ox, -oy, oy, OPT_Z0, POCKET_Z1)).cut(box(-2.5, 2.5, -oy + 1, oy - 1, POCKET_Z1 - 1, HOOD_Z1 + 1))   # pocket, leads out the top
+    s = s.cut(box(0, HOOD_X1 + 1, -2, 2, OPT_Z0, OPT_Z0 + 6))                             # window for the probe wire, along the slot
+    return s.cut(disc(0, 0, PR_HOLE / 2, HB - 5, 30))
 def lift_pinion(down=0.0):
     g = WP("XY").polyline(gear_points(LIFT_N)).close().extrude(6).translate((0, 0, -3)).union(WP("XY", origin=(0, 0, -8.3)).circle(6.5).extrude(6))
     arm = -CASE_Y + M_ARM_1 + GAP     # bottom of the horn pocket, open towards the servo
@@ -298,10 +322,20 @@ def pod():
         for e in (-1, 1): p = p.cut(box(*sorted((-SHX + e * (ST_IN - GAP), -SHX + e * (ST_IN + ST_LEG + GAP))), y - ST_Y / 2 - GAP, y + ST_Y / 2 + GAP, zt - 10, zt + 1))
     p = p.cut(box(COL_X - 10 - GAP, COL_X - 2 + GAP, SHY - 14 - GAP, SHY + 14 + GAP, zt - 40, zt + 1))
     return p.cut(WP("YZ", origin=(x0 - 1, SHY, zt - TEN / 2)).circle(LOCK_HOLE / 2).extrude(20))
+# angle sensor over the crank stub: the AS5600 board slides in chip down from the back, two pins keep it there
+SEN_PB = STUB_TOP + SEN_AIR + SEN_CHIP; SEN_PT = SEN_PB + SEN_T; SEN_TOP = SEN_PT + GAP + 2.0
+SEN_HW = SEN_W / 2 + GAP; SEN_PIN_X, SEN_PIN_Y = -SEN_HW - 2.3, SEN_HW - 1.5
 def bridge():
-    """Carries the upper shoulder bearing. Its tenon drops into the bracket, one lock pin."""
+    """Carries the upper shoulder bearing and the angle sensor. Its tenon drops into the bracket, one lock pin."""
     z1 = TOP_BRG + 9; za = TOP_BRG
     b = box(COL_X - 12, COL_X, SHY - 14, SHY + 14, SHELF_Z, z1).union(hull2((-SHX, SHY), 14, (COL_X - 4, SHY), 13.999, za, z1 - za).intersect(box(COL_X - 12, 0, 0, 200, 0, 300)))
     b = b.union(box(COL_X - 10, COL_X - 2, SHY - 14, SHY + 14, SHELF_Z - TEN, SHELF_Z + 1))
-    b = b.cut(disc(-SHX, SHY, EB_SEAT / 2, za - 1, EB_H + 1)).cut(disc(-SHX, SHY, 8, za - 1, 20))
+    hw = SEN_HW + 2.5
+    back = box(-SHX - hw - 3, -SHX, SHY - hw, SHY + hw, z1 - 1, SEN_TOP).intersect(disc(-SHX, SHY, hw + 6, 0, 300))
+    front = disc(-SHX, SHY, SEN_HW * 1.414 + 1.2, z1 - 1, SEN_TOP - z1 + 1).intersect(box(-SHX - 1, -SHX + 40, SHY - 40, SHY + 40, 0, 300))   # round towards the arms
+    b = b.union(back).union(front)
+    b = b.cut(disc(-SHX, SHY, EB_SEAT / 2, za - 1, EB_H + 1)).cut(disc(-SHX, SHY, 8, za - 1, SEN_PB - za + 1))
+    b = b.cut(box(-SHX - 40, -SHX + SEN_HW, SHY - SEN_HW, SHY + SEN_HW, SEN_PB - .1, SEN_PT + GAP))                    # slot for the board
+    b = b.cut(box(-SHX - 40, -SHX + SEN_HW - 1.5, SHY - SEN_HW + 1.5, SHY + SEN_HW - 1.5, z1, SEN_PB))                 # room for its parts underneath
+    for e in (-1, 1): b = b.cut(disc(-SHX + SEN_PIN_X, SHY + e * SEN_PIN_Y, THIN_HOLE / 2, SEN_PB - 3, 20))
     return b.cut(WP("YZ", origin=(COL_X - 20, SHY, SHELF_Z - TEN / 2)).circle(LOCK_HOLE / 2).extrude(30))

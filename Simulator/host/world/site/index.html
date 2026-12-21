@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V2 tester lab: real-world simulation</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1012;--s1:#17181b;--s2:#1f2024;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--ink:#ececec;--soft:#a3a3a3;--faint:#6f7177;--acc:#4c8dff;--good:#53c556;--bad:#ff6b5e;--warn:#fbb315}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.5 Inter,"Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 420px;height:100vh}
+main{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) 150px}
+header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header b{font-size:16px}header span{color:var(--soft);font-size:13px}
+canvas{width:100%;height:100%;display:block;background:radial-gradient(ellipse at 50% 45%,#1d1f24,#0f1012)}
+#log{border-top:1px solid var(--line);overflow:auto;padding:8px 14px;font:12.5px/1.5 "Cascadia Mono",Consolas,monospace;color:var(--soft)}
+#log .bad{color:var(--bad)}#log .warn{color:var(--warn)}
+aside{background:var(--s1);border-left:1px solid var(--line);overflow:auto;padding:16px}
+h2{font-size:11.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--faint);margin:14px 0 8px}
+button{font:inherit;font-weight:550;height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--s2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sc{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:7px;background:var(--s2)}
+.sc .t{display:flex;gap:8px;align-items:center}.sc .t b{flex:1;font-weight:550;font-size:13.5px}
+.sc .p{color:var(--soft);font-size:12.5px;margin-top:4px}.sc .p li{margin:2px 0}
+.tag{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--line2);color:var(--faint)}
+.tag.pass{color:var(--good);border-color:var(--good)}.tag.fail{color:var(--bad);border-color:var(--bad)}.tag.run{color:var(--acc);border-color:var(--acc)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--soft);font-size:12.5px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.stat{color:var(--soft);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header><b>V2 tester lab</b><span>The real firmware, running in an emulator, inside a simulated machine with the CAD model's arm shapes and real servo flaws. Nothing here is the real hardware.</span>
+<div class="legend"><span><i style="background:#4c8dff"></i>left arm</span><span><i style="background:#ff9f43"></i>right arm</span><span><i style="background:#ff6b5e"></i>needle down</span><span><i style="border:1.5px solid #ececec"></i>where the firmware thinks the tip is</span></div></header>
+<canvas id="cv"></canvas>
+<div id="log" aria-live="polite"></div>
+</main>
+<aside>
+<div class="row"><button class="pri" id="all">Run every scenario</button><button id="cal">Set up again</button></div>
+<p class="stat" id="stat">Starting…</p>
+<label class="stat">Speed <input type="range" id="sp" min="1" max="40" value="20"> <b id="spv">20×</b></label>
+<h2>Scenarios</h2><div id="list"></div>
+</aside>
+<script type="module">
+import { client, setup, runScenario } from './lab.mjs';
+import { scenarios } from './scenarios.mjs';
+const c = client(''); c.speed = 20;
+const $ = s => document.querySelector(s), log = (m, k = '') => { const d = document.createElement('div'); d.className = k; d.textContent = m; $('#log').append(d); $('#log').scrollTop = 1e9; };
+const all = await scenarios(async f => (await fetch(f)).json());
+let flash = JSON.parse(localStorage.getItem('v2lab.flash') || 'null'), busy = false;
+$('#sp').oninput = e => { c.speed = +e.target.value; $('#spv').textContent = c.speed + '×'; c.post('speed', { speed: c.speed }); };
+function card(sc) {
+  const d = document.createElement('div'); d.className = 'sc'; d.id = 'sc-' + sc.id;
+  d.innerHTML = `<div class="t"><span class="tag">not run</span><b></b><button>Run</button></div><ul class="p"></ul>`;
+  d.querySelector('b').textContent = sc.name; d.querySelector('button').onclick = () => go([sc]); return d;
+}
+all.forEach(sc => $('#list').append(card(sc)));
+async function calibrate() {
+  log('Setting up as a careful person would: probe heights, 5 crosses per arm, clamp trims…');
+  await c.post('reset', { seed: 1, flash: 'clear' }); await c.post('speed', { speed: c.speed });
+  await setup(c, m => log('  ' + m)); flash = await c.flash(); localStorage.setItem('v2lab.flash', JSON.stringify(flash));
+}
+async function go(list) {
+  if (busy) return; busy = true; document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    if (!flash) await calibrate();
+    for (const sc of list) {
+      const el = $('#sc-' + sc.id), tag = el.querySelector('.tag'), ul = el.querySelector('.p');
+      tag.className = 'tag run'; tag.textContent = 'running'; ul.innerHTML = ''; log('▶ ' + sc.name);
+      let r; try { r = await runScenario(c, sc, flash, m => log('  ' + m)); } catch (e) { r = { pass: false, problems: ['error: ' + e.message] }; }
+      tag.className = 'tag ' + (r.pass ? 'pass' : 'fail'); tag.textContent = r.pass ? 'pass' : 'fail';
+      const facts = r.results !== undefined ? [`${r.results} tests, ${r.skipped} skipped, ${r.falseOpen} false open, ${r.falseShort} false short; arms came within ${r.closestArmsMm} mm; worst needle ${r.worstNeedleMm} mm off`] : [];
+      if (r.stoppedWith || r.refused) facts.push('firmware said: ' + (r.stoppedWith || r.refused));
+      for (const p of [...(r.problems || []), ...facts]) { const li = document.createElement('li'); li.textContent = p; ul.append(li); }
+      log((r.pass ? '✓ ' : '✗ ') + sc.name + (r.problems?.length ? ': ' + r.problems.join('; ') : ''), r.pass ? '' : 'bad');
+    }
+  } finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
+}
+$('#all').onclick = () => go(all);
+$('#cal').onclick = async () => { flash = null; localStorage.removeItem('v2lab.flash'); busy || go([]); };
+
+// ---- live top view ----
+const cv = $('#cv'), g = cv.getContext('2d');
+let W = null, S = null, lastEv = 0;
+async function poll() {
+  try { [W, S] = await Promise.all([c.world(true), c.status()]);
+    if (W.events > lastEv) { const ev = await c.events(lastEv); lastEv = W.events; for (const e of ev) log(`  ${(e.t / 1000).toFixed(1)} s  ${e.text}`, ['collision', 'crash', 'drag', 'lip'].includes(e.kind) ? 'bad' : 'warn'); }
+    else if (W.events < lastEv) lastEv = W.events;
+    $('#stat').textContent = `Machine time ${(W.t / 1000).toFixed(1)} s · arms ${W.gap ?? '–'} mm apart (closest so far ${W.minGap ?? '–'} mm) · supply about ${W.current} A, peak ${W.peakCurrent} A`;
+  } catch {}
+  draw(); setTimeout(poll, 120);
+}
+function draw() {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); if (!W) return;
+  const k = Math.min(cv.width / 640, cv.height / 420) ; g.setTransform(k, 0, 0, -k, cv.width / 2, cv.height / 2);
+  const P = (pts, fill, stroke) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1 / k * dprk(); g.stroke(); } };
+  function dprk() { return 1.2; }
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1 / k; g.strokeRect(-150, -150, 300, 300);
+  g.beginPath(); g.moveTo(-90, 90); g.lineTo(90, -90); g.setLineDash([4 / k, 4 / k]); g.stroke(); g.setLineDash([]);
+  if (W.board) { const b = W.board; g.save(); g.translate(b.cx, b.cy); g.rotate(b.rot * Math.PI / 180); g.fillStyle = '#1f5d3a'; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore(); }
+  g.fillStyle = '#d9b44a'; for (const [x, y] of W.pads || []) { g.beginPath(); g.arc(x, y, 0.9, 0, 7); g.fill(); }
+  const d = W.clamp; if (d.length) { g.fillStyle = '#8a8f96'; g.fillRect(-d[0] - 6, -30, 6, 26); g.fillRect(d[1], 4, 6, 26); g.fillRect(-30, -d[2] - 6, 26, 6); g.fillRect(4, d[3], 26, 6); }
+  (W.arms || []).forEach((A, i) => { if (!A) return; const col = i ? 'rgba(255,159,67,' : 'rgba(76,141,255,'; for (const n of ['bridge', 'crank0', 'crank1', 'follower1', 'head']) if (A[n]) P(A[n], col + '.35)', col + '.9)'); });
+  W.needle.forEach(n => { g.fillStyle = n.h <= 0 ? '#ff6b5e' : '#ececec'; g.beginPath(); g.arc(n.x, n.y, 1.6, 0, 7); g.fill(); });
+  if (S && S.tip) { g.strokeStyle = '#ececec'; g.lineWidth = 1.2 / k; for (const [x, y] of S.tip) { g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke(); } }
+}
+addEventListener('resize', draw); poll();
+log(flash ? 'Using the saved set-up. Press a Run button.' : 'No set-up yet: the first run does it (about 10 s).');
+</script>
+</body>
+</html>

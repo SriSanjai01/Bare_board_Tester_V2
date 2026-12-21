@@ -3,15 +3,22 @@
  * Board: "DOIT ESP32 DEVKIT V1".  Library: ArduinoJson 7.
  *
  * The ESP32 makes its own Wi-Fi "V2-Tester". The password is made on the first start, kept in flash and
- * shown in the Serial Monitor (115200). Join that Wi-Fi, then open http://192.168.4.1
+ * shown in the Serial Monitor (115200) with the address to open. The same commands also work over the USB cable.
  *
- * No motor gets a signal at power-up. The FIRST signal makes a motor jump, so the arms must be parked by hand first.
+ * Sensors: an AS5600 angle sensor on every arm crank (through a TCA9548A, they all have the same address) and a touch
+ * sensor on each probe. The angle sensors say where the arms are at any time: at switch-on, during every move
+ * (a blocked or slipped arm stops at once) and at the end of every move (the motors are corrected until the tip is
+ * within 0.15 mm). The touch sensors say whether each needle really landed, and at which height.
+ *
+ * No motor gets a signal at power-up. Before the angle sensors are calibrated, the FIRST signal makes a motor jump,
+ * so the arms must be parked by hand. Afterwards each motor starts where its arm stands.
  * The web page leads through the set-up. Tests are refused until the set-up is finished.
  */
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <vector>
 #include "arm_math.h"
 #include "plan.h"
@@ -23,6 +30,14 @@ enum { L_STEER, L_SECOND, R_STEER, R_SECOND, L_LIFT, R_LIFT, CLAMP_LEFT, CLAMP_R
 const int PINS[MOTORS] = { 16, 17, 18, 19, 21, 22, 25, 26, 27, 13 };
 const int PIN_SENSE_DRIVE = 32;   // left probe, through 1 kohm
 const int PIN_SENSE_READ = 33;    // right probe, through 1 kohm
+const int PIN_SDA = 23, PIN_SCL = 4;            // I2C: TCA9548A, angle sensors on its channels 0..3 (motors 0..3)
+const int PIN_TOUCH[2] = { 34, 35 };            // probe touch sensors, input only, 10 kohm to 3.3 V. HIGH = beam blocked = touching:
+                                                // a cut wire or a dead sensor reads 'touching' while the probe is up, and is caught
+const uint8_t MUX_ADDR = 0x70, AS5600_ADDR = 0x36;
+#ifndef V2_SENSORS
+#define V2_SENSORS 1   // 0: a machine built without the angle and touch sensors (arms parked by hand, no checks)
+#endif
+const bool ANGLE_SENSORS = V2_SENSORS, TOUCH_SENSORS = V2_SENSORS;
 
 // ========================== SETTINGS ==========================
 const int US_MID = 1500;
@@ -34,11 +49,26 @@ const float TIP_SPEED = 80;       // mm per second
 const float US_PER_TICK = 12;     // fastest change of a pulse, about 1 degree
 const int TICK_MS = 20;
 const int SETTLE_MS = 250;
+const float APPROACH_US = 60;    // about 5.5 degrees, more than a worn servo's play: every arm move ends going up, see slideTips
 const float CLAMP_OPEN = 3;       // mm, every pad
 const uint32_t KEEP_MS = 800;     // closing stops when the page goes quiet
 const int CROSSES = 5;
 const Pt CROSS[CROSSES] = { { -45, -45 }, { -70, -70 }, { -70, 40 }, { 40, -70 }, { -20, -20 } };   // left arm; right arm negated
 const float MAX_FIT_ERR = 1.5f;   // degrees
+const float SENSOR_FIT_ERR = 1.0f; // degrees: worst miss of an angle sensor over the crosses
+const float LAG_DEG = 4;          // a crank this far from its motor during a move: blocked, or its horn slipped (normal: up to 1.6)
+const float HOLD_DEG = 2.5f;      // the same at rest
+const float AIM_MM = 0.25f;       // a tip this close to its target is not corrected (0.1 degree of sensor error is up to 0.26 mm)
+const float AIM_LIMIT_MM = 0.5f;  // after AIM_TRIES corrections it must be at least this close
+const int AIM_TRIES = 3;
+const float LIFT_MM_PER_DEG = 0.1396f;   // probe lift: pinion radius 8 mm
+const float TOUCH_HIGH_MM = 0.6f; // a needle that lands this much higher than the board: on a clamp lip or on dirt
+const float PRESS_MIN = 0.8f, PRESS_MAX = 2.2f;   // mm the down height goes past the first touch
+const float EDGE_ALONG = 15;      // board edges are felt this far from the middle of each edge, away from the clamp lips
+const float EDGE_SEARCH = 3;      // mm each side of where an edge should be
+const float EDGE_STEP = 0.2f;     // how exactly an edge is found
+const float SIZE_TOL = 3;         // a board this much larger or smaller than loaded is the wrong board
+const float OFF_MAX = 4;          // a board lying further off than this is not held right
 const size_t MAX_PADS = 400, MAX_TESTS = 1500;
 const float NEAR_MM = 10;         // "nearby nets" for the short tests
 
@@ -50,6 +80,9 @@ struct Saved {
   float crossUs[2][CROSSES][2];   // pulses saved above each cross, 0 = not saved
   int8_t armDir, clampDir;
   float clampTrim[4];             // mm, per pad
+  float crossRaw[2][CROSSES][2];  // angle sensor readings at each saved cross, degrees
+  uint16_t touchUs[2];            // lift pulse at which each needle first touches the board, 0 = not measured
+  float clampSlope[4];            // mm: how much more trim a pad needs open for 160 mm than for 100 mm (its servo's gain)
 } sv;
 
 bool on[MOTORS];
@@ -60,7 +93,7 @@ bool probesDown = false;
 const char *clampState = "unknown";
 float clampW = 0, clampH = 0;     // board size the clamp is set for: left to right, front to back
 
-enum Job { J_NONE, J_ARMS_ON, J_PARK, J_JOG, J_CROSS, J_CENTRE, J_LIFT, J_PROBES, J_CLAMP_OPEN, J_CLAMP_CLOSE, J_OVER, J_TEST };
+enum Job { J_NONE, J_TOUCHREF, J_RELEARN, J_ARMS_ON, J_PARK, J_JOG, J_CROSS, J_CENTRE, J_LIFT, J_PROBES, J_CLAMP_OPEN, J_CLAMP_CLOSE, J_OVER, J_TEST };
 Job job = J_NONE;
 bool running = false, stopAsked = false, cut = false;
 int argSide = 0, argN = 0;
@@ -82,7 +115,7 @@ void saveAll() { prefs.putBytes("v2", &sv, sizeof(sv)); }
 
 void defaults() {
   memset(&sv, 0, sizeof(sv));
-  sv.version = 2;
+  sv.version = 4;
   sv.armDir = sv.clampDir = 1;
 }
 
@@ -109,9 +142,80 @@ float refit(int arm, const float cu[CROSSES][2], float a[2], float b[2]) {
 float refitSaved(int arm) { return refit(arm, sv.crossUs[arm], &sv.a[arm * 2], &sv.b[arm * 2]); }
 float fitErr[2];
 
+// ======================== ANGLE SENSORS =======================
+// Each sensor reads the crank itself, after the gears and the horn: crank angle = dir * reading + off, fitted to the crosses.
+float senOff[4], senErr[2] = { -1, -1 };
+int8_t senDir[4];
+float learnUs[4];                 // corrections the aiming has learnt, per arm motor
+const char *const MOTOR_NAME[4] = { "left steering crank", "left second crank", "right steering crank", "right second crank" };
+
+bool readRaw(int m, float &deg) {   // false = no answer, or no magnet in front of it
+  Wire.beginTransmission(MUX_ADDR);
+  Wire.write(1 << m);
+  if (Wire.endTransmission() != 0) return false;
+  Wire.beginTransmission(AS5600_ADDR);
+  Wire.write(0x0B);                 // STATUS, then RAW ANGLE high and low
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(AS5600_ADDR, (uint8_t)3) != 3) return false;
+  uint8_t st = Wire.read(), hi = Wire.read(), lo = Wire.read();
+  if (!(st & 0x20)) return false;
+  deg = (((hi & 0x0F) << 8) | lo) * (360.0f / 4096);
+  return true;
+}
+float parkAngle(int m) { float j[2]; armJoints(PARK, j); return j[m % 2]; }
+float fitSensors(int arm) {   // worst miss in degrees, -1 = fewer than 2 crosses
+  float worst = 0, jj[2];
+  for (int m = 0; m < 2; m++) {
+    int M = arm * 2 + m, n = 0;
+    float ang[CROSSES], raw[CROSSES], best = 1e9;
+    for (int i = 0; i < CROSSES; i++) if (sv.crossUs[arm][i][0] > 0 && armJoints(CROSS[i], jj)) { ang[n] = jj[m]; raw[n++] = sv.crossRaw[arm][i][m]; }
+    if (n < 2) return -1;
+    for (int d = -1; d <= 1; d += 2) {
+      float sx = 0, sy = 0, e = 0;
+      for (int k = 0; k < n; k++) { sx += cosf((ang[k] - d * raw[k]) / DEG); sy += sinf((ang[k] - d * raw[k]) / DEG); }
+      float off = atan2f(sy, sx) * DEG;
+      for (int k = 0; k < n; k++) e = max(e, fabsf(wrapDeg(d * raw[k] + off - ang[k])));
+      if (e < best) { best = e; senDir[M] = d; senOff[M] = off; }
+    }
+    worst = max(worst, best);
+  }
+  return worst;
+}
+bool sensorsReady(int arm) { return ANGLE_SENSORS && crossCount(arm) == CROSSES && senErr[arm] >= 0 && senErr[arm] <= SENSOR_FIT_ERR; }
+bool sensorsOn() { return sensorsReady(0) && sensorsReady(1); }
+bool readCrank(int m, float &j) {
+  float r;
+  if (!readRaw(m, r)) return false;
+  j = parkAngle(m) + wrapDeg(senDir[m] * r + senOff[m] - parkAngle(m));
+  return true;
+}
+bool readCranks(float j[4], int avg = 1) {   // avg readings each, averaged: the sensor's noise is about 0.05 degree
+  for (int m = 0; m < 4; m++) {
+    float sum = 0, first = 0;
+    for (int n = 0; n < avg; n++) {
+      float v;
+      if (!readCrank(m, v)) { lastError = String("no answer from the angle sensor of the ") + MOTOR_NAME[m] + ": check its cable and magnet"; return false; }
+      if (!n) first = v;
+      sum += first + wrapDeg(v - first);
+    }
+    j[m] = sum / avg;
+  }
+  return true;
+}
+float crankFor(int i) { return (us[i] - learnUs[i] - sv.a[i]) / sv.b[i]; }   // where the motor puts its crank now
+
+// ========================= TOUCH SENSORS ======================
+bool touchedNow(int k) { return digitalRead(PIN_TOUCH[k]) == HIGH; }
+float touchAt[2];                 // lift pulse at the first touch of the last landing, 0 = no touch
+void noteTouch() { for (int k = 0; k < 2; k++) if (!touchAt[k] && touchedNow(k)) touchAt[k] = us[L_LIFT + k]; }
+float heightAt(int k, float u) {  // mm above the point where the needle touches the board, for a lift pulse
+  float towardsDown = sv.down[k] > sv.up[k] ? 1 : -1;
+  return -(u - sv.touchUs[k]) * towardsDown / SMALL_US * LIFT_MM_PER_DEG;
+}
+bool touchReady() { return !TOUCH_SENSORS || (sv.touchUs[0] && sv.touchUs[1]); }
+
 bool heightsSet() { return sv.up[0] && sv.up[1] && sv.down[0] && sv.down[1]; }
 bool calibrated(int arm) { return crossCount(arm) == CROSSES && fitErr[arm] >= 0 && fitErr[arm] <= MAX_FIT_ERR; }
-bool ready() { return heightsSet() && calibrated(0) && calibrated(1); }
+bool ready() { return heightsSet() && touchReady() && calibrated(0) && calibrated(1) && (!ANGLE_SENSORS || sensorsOn()); }
 
 // ============================ MOTORS ==========================
 bool write(int i, float u) {
@@ -154,7 +258,7 @@ bool waitMs(uint32_t ms, bool safe = false) {
 }
 
 // Moves motors together at the same limited speed
-bool glide(const int *list, const float *to, int n, bool safe = false) {
+bool glide(const int *list, const float *to, int n, bool safe = false, void (*each)() = nullptr) {
   for (bool moving = true; moving;) {
     moving = false;
     if (cut || (stopAsked && !safe)) return false;
@@ -166,6 +270,7 @@ bool glide(const int *list, const float *to, int n, bool safe = false) {
       moving = true;
     }
     if (moving && !waitMs(TICK_MS, safe)) return false;
+    if (each) each();
   }
   return true;
 }
@@ -176,7 +281,9 @@ bool moveProbes(bool down, bool safe = false) {
   const uint16_t *h = down ? sv.down : sv.up;
   const float to[2] = { (float)h[0], (float)h[1] };
   if (down) probesDown = true;
-  if (!glide(l, to, 2, safe)) return false;
+  touchAt[0] = touchAt[1] = 0;
+  if (!glide(l, to, 2, safe, down && TOUCH_SENSORS ? noteTouch : nullptr)) return false;
+  if (down && TOUCH_SENSORS) { waitMs(40, safe); noteTouch(); }
   probesDown = down;
   return true;
 }
@@ -186,8 +293,79 @@ bool armPulses(int arm, Pt t, float out[2]) {
   float j[2];
   if (!armJoints(t, j)) return false;
   for (int m = 0; m < 2; m++) {
-    out[m] = sv.a[arm * 2 + m] + sv.b[arm * 2 + m] * j[m];
+    out[m] = sv.a[arm * 2 + m] + sv.b[arm * 2 + m] * j[m] + learnUs[arm * 2 + m];
     if (!(out[m] >= US_LO[arm * 2 + m] && out[m] <= US_HI[arm * 2 + m])) return false;
+  }
+  return true;
+}
+
+// After a block or a slip: the arm motors go limp, so nothing pushes and nothing chases. The sensors still know the tips.
+// (Holding a slipped crank at its measured angle would make its motor turn it further.) The probes are raised first.
+bool armsCut = false;   // runJob raises the probes, then switches the arm motors off
+void stopArms() { armsCut = true; }
+void armsLimp() {
+  if (probesDown) moveProbes(false, true);
+  for (int i = 0; i < 4; i++) off(i);
+  armsOn = false;
+  float j[4];
+  String keep = lastError;
+  if (readCranks(j)) for (int k = 0; k < 2; k++) armTip(&j[k * 2], tip[k]);
+  lastError = keep;
+}
+// Every crank must be where its motor puts it, give or take `limit` degrees. false: lastError says which one.
+float worstLag = 0;   // largest normal difference seen during moves, shown on the status
+bool watchArms(float limit) {
+  if (!sensorsOn()) return true;
+  float j[4];
+  if (!readCranks(j)) return false;
+  for (int i = 0; i < 4; i++) {
+    float e = j[i] - crankFor(i);
+    if (fabsf(e) <= limit) worstLag = max(worstLag, fabsf(e));
+    if (fabsf(e) > limit) {
+      stopArms();
+      lastError = String("the ") + MOTOR_NAME[i] + " is " + String((int)lroundf(fabsf(e))) +
+                  " degrees away from where its motor puts it: something blocks the arm, or its horn slipped on the motor. The arm motors are off. Look, clear it, then switch the arms on again";
+      return false;
+    }
+  }
+  return true;
+}
+// The sensors say where the tips really stopped. A tip more than AIM_MM away gets its motors corrected, each correction again
+// ending going up. What was corrected is learnt for the next moves.
+bool aimArms(const Pt to[2]) {
+  if (!sensorsOn()) return true;
+  const int list[4] = { L_STEER, L_SECOND, R_STEER, R_SECOND };
+  float want[4], j[4], cmd[4], below[4], miss = 0;
+  for (int k = 0; k < 2; k++) if (!armJoints(to[k], &want[k * 2])) return false;
+  for (int t = 0;; t++) {
+    if (!waitMs(t ? 120 : 80)) return false;
+    if (!readCranks(j, 8)) return false;
+    miss = 0;
+    for (int k = 0; k < 2; k++) {
+      Pt got;
+      if (!armTip(&j[k * 2], got)) { lastError = "an angle sensor gives an impossible arm position: check its magnet"; return false; }
+      miss = max(miss, dist(got, to[k]));
+    }
+    for (int i = 0; i < 4; i++)
+      if (fabsf(j[i] - want[i]) > HOLD_DEG) {
+        stopArms();
+        lastError = String("the ") + MOTOR_NAME[i] + " stopped " + String((int)lroundf(fabsf(j[i] - want[i]))) + " degrees from its target: something blocks the arm, or its horn slipped on the motor. The arm motors are off";
+        return false;
+      }
+    if (miss <= AIM_MM || t == AIM_TRIES) break;
+    for (int i = 0; i < 4; i++) {
+      float d = sv.b[i] * (want[i] - j[i]);
+      cmd[i] = constrain(us[i] + d, (float)US_LO[i], (float)US_HI[i]);
+      learnUs[i] = constrain(learnUs[i] + 0.5f * d, -40.0f, 40.0f);
+      below[i] = max((float)US_LO[i], cmd[i] - APPROACH_US);
+    }
+    if (!glide(list, below, 4) || !glide(list, cmd, 4)) return false;
+  }
+  if (miss > AIM_LIMIT_MM) {
+    lastError = String("an arm stays ") + String(miss, 2) + " mm from its target: check for play in its joints [";
+    for (int i = 0; i < 4; i++) lastError += String(j[i] - want[i], 2) + " ";
+    lastError += "]";
+    return false;
   }
   return true;
 }
@@ -195,6 +373,7 @@ bool armPulses(int arm, Pt t, float out[2]) {
 // Both tips along straight lines, slow at both ends. Positions in each arm's own view.
 bool slideTips(Pt l, Pt r) {
   if (probesDown) { lastError = "the probes must be up"; return false; }
+  if (!watchArms(HOLD_DEG)) return false;   // a crank that moved while nobody drove it
   const Pt from[2] = { tip[0], tip[1] }, to[2] = { l, r };
   float len = max(dist(from[0], l), dist(from[1], r));
   int n = max(1, (int)ceilf(len * 1.5f / TIP_SPEED * 1000 / TICK_MS));   // 1.5: the middle of the move is faster
@@ -217,8 +396,14 @@ bool slideTips(Pt l, Pt r) {
     tip[0] = now[0];
     tip[1] = now[1];
     if (!waitMs(TICK_MS)) return false;
+    if (!watchArms(LAG_DEG)) return false;   // every 20 ms
   }
-  return glide(list, p, 4);
+  // Every arm motor ends its move going up by the same amount. A servo stops short of its target by its dead band and its
+  // gears have play: coming from the same side every time, both errors are always the same, and the calibration learns them.
+  float below[4];
+  for (int m = 0; m < 4; m++) below[m] = max((float)US_LO[list[m]], p[m] - APPROACH_US);
+  if (!glide(list, below, 4) || !glide(list, p, 4)) return false;
+  return aimArms(to);
 }
 
 // l, r: real board positions
@@ -236,8 +421,13 @@ const int CLAMPS[4] = { CLAMP_LEFT, CLAMP_RIGHT, CLAMP_FRONT, CLAMP_BACK };
 const int8_t CLAMP_TURN[4] = { 1, 1, -1, -1 };   // the front and back drives are mirror images: their gears turn the other way
 bool clampReached = false;                       // the last move arrived, it was not stopped by letting go of the button
 
+// Trim of pad k at a shift: set at 100 mm (clampTrim) and at 160 mm (clampSlope), straight between and beyond
+float trimAt(int k, float shift) {
+  float s0 = clampShift(100, CLAMP_OPEN), s1 = clampShift(160, CLAMP_OPEN);
+  return sv.clampTrim[k] + sv.clampSlope[k] * (shift - s0) / (s1 - s0);
+}
 bool clampPulse(int k, float shift, float &u) {
-  shift += sv.clampTrim[k];
+  shift += trimAt(k, shift);
   u = US_MID + sv.clampDir * CLAMP_TURN[k] * shift / CLAMP_R * DEG * SMALL_US;
   return fabsf(shift) <= CLAMP_MAX;
 }
@@ -276,15 +466,119 @@ bool touching() {   // is there a connection between the two tips
   int high = 0;
   for (int i = 0; i < 10; i++) { high += digitalRead(PIN_SENSE_READ); delay(2); }
   digitalWrite(PIN_SENSE_DRIVE, LOW);
-  return high >= 8;
+  return high >= 6;   // a worn or dirty tip can drop a few readings; noise does not make six
 }
+
+// ======================= BOARD EDGES ==========================
+// Before a test each probe feels two board edges (down beside the edge: nothing; down on the board: a touch), so the
+// firmware knows where the board really lies. Every pad is moved by that amount.
+Pt boardOff = { 0, 0 };
+int edgesFound = 0;
+bool dabAt(int k, Pt p, bool &hit) {   // one probe down and up at p (board position), the other arm stays where it is
+  Pt l = k ? tip[0] : p, r = k ? p : flip(tip[1]);
+  if (!goTo(l, r) || !waitMs(SETTLE_MS / 2)) return false;
+  const int lift[1] = { L_LIFT + k };
+  const float down[1] = { (float)sv.down[k] }, up[1] = { (float)sv.up[k] };
+  touchAt[k] = 0;
+  probesDown = true;
+  bool ok = glide(lift, down, 1, false, noteTouch) && waitMs(40);
+  noteTouch();
+  hit = touchAt[k] && fabsf(heightAt(k, touchAt[k])) < TOUCH_HIGH_MM;
+  if (!glide(lift, up, 1, true)) return false;
+  probesDown = false;
+  return ok;
+}
+// The edge between `in` (should be on the board) and `out` (should be beside it). e: where it is, as a fraction of in -> out
+bool findEdge(int k, Pt in, Pt out, float &e, const char *name) {
+  bool hit;
+  float len = dist(in, out), a = 0, b = 1;
+  auto at = [&](float u) { return Pt{ in.x + (out.x - in.x) * u, in.y + (out.y - in.y) * u }; };
+  if (!dabAt(k, in, hit)) return false;
+  if (!hit) { lastError = String("no board found at its ") + name + " edge: the board is smaller than loaded or not in the clamp, or the " + (k ? "right" : "left") + " touch sensor does not work"; return false; }
+  if (!dabAt(k, out, hit)) return false;
+  if (hit) { lastError = String("the board goes on past its ") + name + " edge: it is larger than loaded"; return false; }
+  while ((b - a) * len > EDGE_STEP) {
+    float m = (a + b) / 2;
+    if (!dabAt(k, at(m), hit)) return false;
+    (hit ? a : b) = m;
+  }
+  e = (a + b) / 2;
+  edgesFound++;
+  return true;
+}
+bool measureBoard() {
+  boardOff = { 0, 0 };
+  edgesFound = 0;
+  if (!TOUCH_SENSORS) return true;
+  for (int k = 0; k < 2; k++)
+    if (touchedNow(k)) { lastError = String("the touch sensor of the ") + (k ? "right" : "left") + " probe says touching while the probe is up: the probe sticks in its slider, or the sensor is unplugged or dirty"; return false; }
+  float hw = padW / 2, hh = padH / 2, S = EDGE_SEARCH, e;
+  float edge[4] = {NAN, NAN, NAN, NAN};   // left, right, front, back: where found, NAN = beyond reach
+  bool has[4] = { hw + S <= REACH, hw + S <= REACH, hh + S <= REACH, hh + S <= REACH };
+  // left probe: front edge and left edge; right probe: back edge and right edge (the free side of each clamp lip)
+  if (has[2]) { if (!findEdge(0, { EDGE_ALONG, -hh + S }, { EDGE_ALONG, -hh - S }, e, "front")) return false; edge[2] = -hh + S - 2 * S * e; }
+  if (has[0]) { if (!findEdge(0, { -hw + S, EDGE_ALONG }, { -hw - S, EDGE_ALONG }, e, "left")) return false; edge[0] = -hw + S - 2 * S * e; }
+  if (has[3]) { if (!findEdge(1, { -EDGE_ALONG, hh - S }, { -EDGE_ALONG, hh + S }, e, "back")) return false; edge[3] = hh - S + 2 * S * e; }
+  if (has[1]) { if (!findEdge(1, { hw - S, -EDGE_ALONG }, { hw + S, -EDGE_ALONG }, e, "right")) return false; edge[1] = hw - S + 2 * S * e; }
+  const char *names[2] = { "wide", "deep" };
+  for (int ax = 0; ax < 2; ax++) {
+    float size = ax ? padH : padW, lo = edge[ax * 2], hi = edge[ax * 2 + 1], c = 0;
+    bool l = has[ax * 2], h = has[ax * 2 + 1];
+    if (l && h) {
+      if (fabsf(hi - lo - size) > SIZE_TOL) { lastError = String("the board is ") + String(hi - lo, 1) + " mm " + names[ax] + ", the loaded board " + String(size, 1) + " mm: wrong board?"; return false; }
+      c = (lo + hi) / 2;
+    } else if (l) c = lo + size / 2;
+    else if (h) c = hi - size / 2;
+    (ax ? boardOff.y : boardOff.x) = c;
+  }
+  if (fabsf(boardOff.x) > OFF_MAX || fabsf(boardOff.y) > OFF_MAX) {
+    lastError = String("the board lies ") + String(boardOff.x, 1) + " / " + String(boardOff.y, 1) + " mm off the middle: the clamp does not hold it right (a gear a tooth off?)";
+    return false;
+  }
+  return true;
+}
+Pt padAt(int i) { return { pads[i].p.x + boardOff.x, pads[i].p.y + boardOff.y }; }
+
+// Did each needle land, and at the height of the board? nullptr = yes
+bool landedNowhere;   // set by landingProblem: a needle found nothing at all
+String landingProblem() {
+  landedNowhere = false;
+  if (!TOUCH_SENSORS) return "";
+  for (int k = 0; k < 2; k++) {
+    const char *side = k ? "right" : "left";
+    if (!touchAt[k]) { landedNowhere = true; return String(side) + " probe found nothing under it"; }
+    float h = heightAt(k, touchAt[k]);
+    if (h > TOUCH_HIGH_MM) return String(side) + " probe landed " + String(h, 1) + " mm high: on a clamp lip or on dirt";
+  }
+  return "";
+}
+const char *const LANDED_HIGH = "a probe landed high (on a clamp lip or on dirt), tried twice";
 
 bool runOne(Test &t) {   // false = stopped or failed
   Pt l, r;
-  const char *why = choosePads(pads[t.a].p, pads[t.b].p, l, r);
+  const char *why = choosePads(padAt(t.a), padAt(t.b), l, r, padW, padH);
   if (why) { t.result = TEST_SKIPPED; t.reason = why; return true; }
-  if (!moveProbes(false) || !goTo(l, r) || !waitMs(SETTLE_MS) || !moveProbes(true) || !waitMs(SETTLE_MS)) return false;
-  t.connected = touching();
+  if (!moveProbes(false)) return false;
+  if (touching()) { lastError = "the probes read as connected while both are up: the two probe wires touch, or the sense wiring is shorted"; return false; }
+  for (int k = 0; k < 2 && TOUCH_SENSORS; k++)
+    if (touchedNow(k)) { lastError = String("the touch sensor of the ") + (k ? "right" : "left") + " probe says touching while the probe is up: the probe sticks in its slider, or the sensor is unplugged or dirty"; return false; }
+  if (!goTo(l, r) || !waitMs(SETTLE_MS) || !moveProbes(true) || !waitMs(SETTLE_MS)) return false;
+  String why2 = landingProblem();
+  if (why2.length()) {   // once more: a bounce or a crumb
+    if (!moveProbes(false) || !waitMs(SETTLE_MS / 2) || !moveProbes(true) || !waitMs(SETTLE_MS)) return false;
+    why2 = landingProblem();
+  }
+  if (landedNowhere) { lastError = why2 + ": the board is not where it should be, or the probe is stuck. Check the board and the probe"; return false; }
+  if (why2.length()) { t.result = TEST_SKIPPED; t.reason = LANDED_HIGH; return moveProbes(false); }
+  bool c = touching();
+  // A reading that disagrees is taken again: a dirty tip can lose a connection, noise can fake one.
+  // Open test: one good touch proves the connection (up to 3 tries). Short test: two readings in a row must say connected.
+  for (int k = 0; k < (t.expectConnected ? 2 : 1) && c != t.expectConnected; k++) {
+    if (!moveProbes(false) || !waitMs(SETTLE_MS / 2) || !moveProbes(true) || !waitMs(SETTLE_MS)) return false;
+    if (landingProblem().length()) break;   // a bad landing proves nothing
+    c = touching();
+  }
+  t.connected = c;
   if (!moveProbes(false)) return false;
   t.result = t.connected == t.expectConnected ? TEST_GOOD : TEST_BAD;   // connected but should not be = short, the other way round = open
   return true;
@@ -293,18 +587,68 @@ bool runOne(Test &t) {   // false = stopped or failed
 void runJob() {
   bool ok = true;
   switch (job) {
+    case J_RELEARN:
     case J_ARMS_ON: {   // lifts first, then one arm motor after the other
       probesDown = false;
       for (int k = 0; k < 2 && ok; k++) ok = write(L_LIFT + k, sv.up[k]) && waitMs(400);
+      float j[4];
       for (int k = 0; k < 2 && ok; k++) {
         float p[2];
         tip[k] = PARK;
-        ok = armPulses(k, PARK, p);
-        if (!ok) lastError = "parking place is past a motor limit";
-        for (int m = 0; m < 2 && ok; m++) ok = write(k * 2 + m, p[m]) && waitMs(400);
+        if (sensorsOn()) {   // the sensors say where the arm stands: each motor starts right there, nothing jumps
+          ok = readCranks(j) && armTip(&j[k * 2], tip[k]);
+          if (!ok && !lastError.length()) lastError = "the angle sensors give an impossible arm position";
+          for (int m = 0; m < 2 && ok; m++) {
+            p[m] = sv.a[k * 2 + m] + sv.b[k * 2 + m] * j[k * 2 + m] + learnUs[k * 2 + m];
+            if (!(p[m] >= US_LO[k * 2 + m] && p[m] <= US_HI[k * 2 + m])) { ok = false; lastError = String("the ") + MOTOR_NAME[k * 2 + m] + " stands past its motor limit: move the arm by hand towards the middle"; }
+          }
+        } else {             // parked by hand
+          ok = armPulses(k, PARK, p);
+          if (!ok) lastError = "parking place is past a motor limit";
+        }
+        for (int m = 0; m < 2 && ok; m++) {
+          int i = k * 2 + m;
+          ok = write(i, p[m]) && waitMs(400);
+          float now;
+          if (ok && sensorsOn() && readCrank(i, now) && fabsf(now - j[i]) > 3) {
+            if (job == J_RELEARN) continue;   // expected: it is measured below
+            ok = false;
+            lastError = String("the ") + MOTOR_NAME[i] + " jumped " + String((int)lroundf(fabsf(now - j[i]))) +
+                        " degrees when its motor started: its horn has slipped on the motor shaft. Tighten the horn screw, then press Relearn (the crosses stay)";
+          }
+        }
+      }
+      if (ok && job == J_RELEARN) {   // the sensors are the truth: each motor's offset is moved so it agrees with its crank again
+        float j[4];
+        ok = waitMs(300) && readCranks(j);
+        for (int i = 0; i < 4 && ok; i++) {
+          float shift = us[i] - learnUs[i] - sv.b[i] * j[i] - sv.a[i];   // in microseconds
+          for (int c = 0; c < CROSSES; c++) if (sv.crossUs[i / 2][c][0] > 0) sv.crossUs[i / 2][c][i % 2] += shift;
+          learnUs[i] = 0;
+        }
+        if (ok) { for (int k = 0; k < 2; k++) fitErr[k] = refitSaved(k); saveAll(); }
+        for (int k = 0; k < 2 && ok; k++) armTip(&j[k * 2], tip[k]);
       }
       armsOn = ok;
       if (!ok) for (int i = 0; i < CLAMP_LEFT; i++) off(i);
+      break;
+    }
+    case J_TOUCHREF: {   // the probe goes down onto the board in the clamp: where it first touches is the board's height
+      const int l[1] = { L_LIFT + argSide };
+      ok = moveProbes(false);
+      if (ok) {
+        touchAt[argSide] = 0;
+        probesDown = true;
+        const float to[1] = { (float)sv.down[argSide] };
+        ok = glide(l, to, 1, false, noteTouch) && waitMs(40);
+        noteTouch();
+        float u = touchAt[argSide], press = u ? fabsf(sv.down[argSide] - u) / SMALL_US * LIFT_MM_PER_DEG : 0;
+        if (ok && !u) { ok = false; lastError = "the probe went all the way down without touching: put a board in the clamp under it, or check the touch sensor"; }
+        else if (ok && press < PRESS_MIN) { ok = false; lastError = String("the down height presses only ") + String(press, 1) + " mm past the touch: set it lower"; }
+        else if (ok && press > PRESS_MAX) { ok = false; lastError = String("the down height presses ") + String(press, 1) + " mm past the touch: set it higher"; }
+        if (ok) { sv.touchUs[argSide] = lroundf(u); saveAll(); }
+        if (!moveProbes(false, true)) ok = false;
+      }
       break;
     }
     case J_PARK: ok = moveProbes(false) && goTo(PARK, flip(PARK)); break;
@@ -346,25 +690,34 @@ void runJob() {
       if (ok && clampReached) ok = moveClamp(s, 3, 3);
       bool touched = ok && clampReached;
       if (touched) {
-        for (int k = 0; k < 4; k++) s[k] = max(clampShift(k < 2 ? clampW : clampH, -1), -CLAMP_MAX - sv.clampTrim[k]);
+        for (int k = 0; k < 4; k++) s[k] = max(clampShift(k < 2 ? clampW : clampH, -1), -CLAMP_MAX - trimAt(k, s[k]));
         ok = moveClamp(s, 15, 3);
       }
       clampState = !ok ? "unknown" : touched ? "closed" : "half closed";
       break;
     }
     case J_OVER: ok = moveProbes(false) && goTo(argL, argR); break;
-    case J_TEST:
+    case J_TEST: {
+      int opens = 0, opensBad = 0;
+      ok = moveProbes(false) && measureBoard();
       for (size_t i = 0; ok && i < tests.size(); i++) {
         current = i;
         ok = runOne(tests[i]);
         if (ok) doneCount = i + 1;
+        if (ok && tests[i].expectConnected && tests[i].result != TEST_SKIPPED) { opens++; opensBad += tests[i].result == TEST_BAD; }
+        if (ok && opens >= 6 && opensBad * 10 >= opens * 6) {   // a real board is never mostly open: the probes miss the pads
+          lastError = "most connections read as open, so the probes are probably missing the pads. Check the board lies as loaded (not turned), the arms are still on their crosses, and the probe tips are clean";
+          ok = false;
+        }
       }
       current = -1;
       if (ok) ok = goTo(PARK, flip(PARK));
       break;
+    }
     default: break;
   }
-  if (!ok && !cut && probesDown) moveProbes(false, true);   // never leave the tips on the board after a stop
+  if (armsCut) { armsCut = false; armsLimp(); }
+  else if (!ok && !cut && probesDown) moveProbes(false, true);   // never leave the tips on the board after a stop
   if (!ok && !lastError.length()) lastError = cut ? "motors switched off" : "stopped";
 }
 
@@ -398,7 +751,7 @@ void handleStatus() {
   d["probes"] = probesDown ? "down" : "up";
   d["armDir"] = sv.armDir;
   d["clampDir"] = sv.clampDir;
-  for (int k = 0; k < 4; k++) d["trim"][k] = sv.clampTrim[k];
+  for (int k = 0; k < 4; k++) { d["trim"][k] = sv.clampTrim[k]; d["slope"][k] = sv.clampSlope[k]; }
   for (int k = 0; k < 2; k++) {
     d["up"][k] = sv.up[k] > 0;
     d["down"][k] = sv.down[k] > 0;
@@ -406,10 +759,19 @@ void handleStatus() {
     d["tip"][k][0] = k ? -tip[k].x : tip[k].x;
     d["tip"][k][1] = k ? -tip[k].y : tip[k].y;
     d["fit"][k] = fitErr[k];
+    d["sensorFit"][k] = senErr[k];
+    d["touchRef"][k] = sv.touchUs[k] > 0;
+    d["touch"][k] = TOUCH_SENSORS && touchedNow(k);
     d["calibrated"][k] = calibrated(k);
     for (int i = 0; i < CROSSES; i++) d["cross"][k][i] = sv.crossUs[k][i][0] > 0;
   }
   for (int i = 0; i < MOTORS; i++) d["us"][i] = on[i] ? (int)lroundf(us[i]) : 0;
+  for (int i = 0; i < 4 && ANGLE_SENSORS; i++) { float r; if (readRaw(i, r)) d["raw"][i] = r; else d["raw"][i] = nullptr; }
+  d["sensors"] = sensorsOn();
+  d["boardOff"][0] = boardOff.x;
+  d["boardOff"][1] = boardOff.y;
+  d["edges"] = edgesFound;
+  d["lag"] = worstLag;
   d["done"] = doneCount;
   d["total"] = (int)tests.size();
   d["current"] = current;
@@ -464,13 +826,14 @@ void cmdLoad(JsonDocument &m) {
       made.push_back({ (uint16_t)i, (uint16_t)j, (o[2] | 0) == 1, false, TEST_WAITING, nullptr });
       if (made.back().expectConnected) plan.opens++; else plan.shorts++;
     }
-  } else if (!makePlan(list, turn, (m["all"] | 0) ? 0 : NEAR_MM, MAX_TESTS, made, plan)) return fail("more than 1500 tests: choose nearby nets only");
+  } else if (!makePlan(list, turn, w, h, (m["all"] | 0) ? 0 : NEAR_MM, MAX_TESTS, made, plan)) return fail("more than 1500 tests: choose nearby nets only");
   if (turn) for (Pad &p : list) p.p = quarterTurn(p.p);
   pads.swap(list);
   tests.swap(made);
   padW = turn ? h : w;
   padH = turn ? w : h;
   doneCount = 0;
+  boardOff = { 0, 0 };
   JsonDocument d;
   d["ok"] = true;
   d["opens"] = plan.opens;
@@ -497,6 +860,19 @@ void saveCross() {
   for (int m = 0; m < 2; m++) cu[argN][m] = us[argSide * 2 + m];
   float e = refit(argSide, cu, a, b);
   if (e < 0) return fail("this does not fit the other crosses: is the tip above the right cross?");
+  float raw[2], keepRaw[2] = { sv.crossRaw[argSide][argN][0], sv.crossRaw[argSide][argN][1] }, keepUs[2] = { sv.crossUs[argSide][argN][0], sv.crossUs[argSide][argN][1] };
+  for (int m = 0; m < 2 && ANGLE_SENSORS; m++)
+    if (!readRaw(argSide * 2 + m, raw[m])) return fail("an angle sensor of this arm does not answer: check its cable and magnet");
+  if (ANGLE_SENSORS) {   // try it: the sensors must agree with the crosses too
+    for (int m = 0; m < 2; m++) { sv.crossRaw[argSide][argN][m] = raw[m]; sv.crossUs[argSide][argN][m] = cu[argN][m]; }
+    float se = fitSensors(argSide);
+    if (se > SENSOR_FIT_ERR) {
+      for (int m = 0; m < 2; m++) { sv.crossRaw[argSide][argN][m] = keepRaw[m]; sv.crossUs[argSide][argN][m] = keepUs[m]; }
+      senErr[argSide] = fitSensors(argSide);
+      return fail("the angle sensors do not agree with the crosses: is a magnet loose in its crank, or a sensor loose on its bridge?");
+    }
+    senErr[argSide] = se;
+  }
   memcpy(sv.crossUs[argSide], cu, sizeof(cu));
   for (int m = 0; m < 2; m++) { sv.a[argSide * 2 + m] = a[m]; sv.b[argSide * 2 + m] = b[m]; }
   fitErr[argSide] = e;
@@ -532,7 +908,7 @@ void handleCmd() {
   if (c == "armdir" || c == "clearcross") {
     if (armsOn) return fail("switch the motors off first");
     if (c == "armdir") sv.armDir = -sv.armDir;
-    for (int k = 0; k < 2; k++) if (c == "armdir" || k == argSide) { memset(sv.crossUs[k], 0, sizeof(sv.crossUs[k])); fitErr[k] = refitSaved(k); }
+    for (int k = 0; k < 2; k++) if (c == "armdir" || k == argSide) { memset(sv.crossUs[k], 0, sizeof(sv.crossUs[k])); fitErr[k] = refitSaved(k); senErr[k] = fitSensors(k); }
     saveAll();
     return fine();
   }
@@ -541,8 +917,12 @@ void handleCmd() {
     int pad = m["pad"] | -1;
     if (c == "clampdir") sv.clampDir = -sv.clampDir;
     else if (pad < 0 || pad > 3) return fail("no such pad");
-    else if (!(fabsf(sv.clampTrim[pad] + argX) <= 4)) return fail("at most 4 mm: fit the gear one tooth further instead");
-    else sv.clampTrim[pad] += argX;
+    else {   // at the size the clamp was last set for: near 100 mm the offset, near 160 mm the slope
+      bool far = (pad < 2 ? clampW : clampH) >= 130;
+      float &v = far ? sv.clampSlope[pad] : sv.clampTrim[pad];
+      if (!(fabsf(v + argX) <= 4)) return fail("at most 4 mm: fit the gear one tooth further instead");
+      v += argX;
+    }
     saveAll();
     return fine();
   }
@@ -565,13 +945,20 @@ void handleCmd() {
   if (c == "saveup" || c == "savedown") {
     if (!on[L_LIFT + argSide]) return fail("move this probe first");
     (c == "saveup" ? sv.up : sv.down)[argSide] = lroundf(us[L_LIFT + argSide]);
+    sv.touchUs[argSide] = 0;   // measure the touch again for the new heights
     saveAll();
     return fine();
   }
-  if (c == "armson") {
-    if (armsOn) return fine();
+  if (c == "touchref") {   // after both heights: a board in the clamp under the probe
     if (!heightsSet()) return fail("set the probe heights first");
-    return start(J_ARMS_ON);
+    if (!TOUCH_SENSORS) return fine();
+    return start(J_TOUCHREF);
+  }
+  if (c == "armson" || c == "relearn") {
+    if (armsOn) return c == "armson" ? fine() : fail("switch the motors off first");
+    if (!heightsSet()) return fail("set the probe heights first");
+    if (c == "relearn" && !sensorsOn()) return fail("the angle sensors are not calibrated yet: do the crosses");
+    return start(c == "armson" ? J_ARMS_ON : J_RELEARN);
   }
   // everything below moves the arms
   if (!armsOn) return fail("switch the arms on first");
@@ -595,7 +982,7 @@ void handleCmd() {
   if (c == "touch") { JsonDocument d; d["connected"] = touching(); return reply(200, d); }
   if (c == "over") {   // only above the pads of test n
     if (argN < 0 || argN >= (int)tests.size()) return fail("no such test");
-    const char *why = choosePads(pads[tests[argN].a].p, pads[tests[argN].b].p, argL, argR);
+    const char *why = choosePads(padAt(tests[argN].a), padAt(tests[argN].b), argL, argR, padW, padH);
     if (why) return fail(why);
     return start(J_OVER);
   }
@@ -631,12 +1018,14 @@ void setup() {
   pinMode(PIN_SENSE_DRIVE, OUTPUT);
   digitalWrite(PIN_SENSE_DRIVE, LOW);
   pinMode(PIN_SENSE_READ, INPUT_PULLDOWN);
+  for (int k = 0; k < 2; k++) pinMode(PIN_TOUCH[k], INPUT);
+  Wire.begin(PIN_SDA, PIN_SCL, 400000);
   Serial.setRxBufferSize(16384);   // a whole board comes in one line
   Serial.begin(115200);
 
   prefs.begin("v2tester", false);
-  if (prefs.getBytesLength("v2") != sizeof(sv) || prefs.getBytes("v2", &sv, sizeof(sv)) != sizeof(sv) || sv.version != 2) defaults();
-  for (int k = 0; k < 2; k++) fitErr[k] = refitSaved(k);
+  if (prefs.getBytesLength("v2") != sizeof(sv) || prefs.getBytes("v2", &sv, sizeof(sv)) != sizeof(sv) || sv.version != 4) defaults();
+  for (int k = 0; k < 2; k++) { fitErr[k] = refitSaved(k); senErr[k] = fitSensors(k); }
 
   WiFi.persistent(false);
   WiFi.mode(WIFI_AP);

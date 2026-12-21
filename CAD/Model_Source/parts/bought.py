@@ -1,7 +1,7 @@
 """Bought parts as simple shapes, sizes from datasheets (see params.py and NOTES.md)."""
 import cadquery as cq
 from .params import *
-from .printed import box, disc, LIFT_PLANE
+from .printed import box, disc, LIFT_PLANE, SEN_PB, STUB_TOP, OPT_Z0
 def mg995():
     """In place at the rear left corner, shaft at the shoulder."""
     x, y0 = -SHX, SHY - S_SHAFT; yc = y0 + S_L / 2; z = SERVO_Z
@@ -32,3 +32,14 @@ def esp32():
         b = b.union(box(-19.05, 19.05, y + ESP_T, y + ESP_T + 2.5, z - 1.25, z + 1.25))
         for i in range(15): b = b.union(box(-17.78 + 2.54 * i - .32, -17.78 + 2.54 * i + .32, y - 1.5, y + ESP_T + 8.5, z - .32, z + .32))
     return b
+
+def magnet(): return disc(0, 0, MAG_D / 2, STUB_TOP - MAG_H, MAG_H)
+def angle_sensor():
+    """AS5600 board in place over the rear left shaft, chip down (typical board, measure yours)."""
+    return box(-SHX - SEN_W / 2, -SHX + SEN_W / 2, SHY - SEN_W / 2, SHY + SEN_W / 2, SEN_PB, SEN_PB + SEN_T).union(box(-SHX - 2.5, -SHX + 2.5, SHY - 3, SHY + 3, SEN_PB - SEN_CHIP, SEN_PB))
+def slot_sensor():
+    """ITR9608 upside down in the slider hood, slot open downwards."""
+    x0, x1 = -OPT_W / 2, OPT_W / 2; z1 = OPT_Z0 + OPT_H
+    s = box(x0, x1, -OPT_L / 2, OPT_L / 2, OPT_Z0, z1).cut(box(x0 - 1, x1 + 1, -OPT_SLOT / 2, OPT_SLOT / 2, OPT_Z0 - 1, OPT_Z0 + 7))
+    for y in (-4.5, -2.0, 2.0, 4.5): s = s.union(box(-.3, .3, y - .3, y + .3, z1, z1 + 6))
+    return s

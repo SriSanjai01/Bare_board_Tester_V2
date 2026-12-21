@@ -12,11 +12,11 @@ enum { TEST_WAITING, TEST_GOOD, TEST_BAD, TEST_SKIPPED };
 struct Plan { int opens, shorts, opensLeft, shortsLeft; };   // left = cannot be reached in this or an earlier position
 
 inline Pt quarterTurn(Pt p) { return { -p.y, p.x }; }   // to the left, seen from above
-inline bool canTest(Pt a, Pt b) { Pt l, r; return !choosePads(a, b, l, r); }
+inline bool canTest(Pt a, Pt b, float w, float h) { Pt l, r; return !choosePads(a, b, l, r, w, h); }
 
-// pads: not turned. turn = 0: board as drawn, 1: the board was turned a quarter turn, only what is still missing is tested.
+// w, h: the board as drawn. pads: not turned. turn = 0: board as drawn, 1: the board was turned a quarter turn, only what is still missing is tested.
 // nearMm: short tests only for nets that come this close to each other, 0 = all nets. false = more than maxTests.
-inline bool makePlan(const std::vector<Pad> &pads, int turn, float nearMm, size_t maxTests, std::vector<Test> &out, Plan &plan) {
+inline bool makePlan(const std::vector<Pad> &pads, int turn, float w, float h, float nearMm, size_t maxTests, std::vector<Test> &out, Plan &plan) {
   const int n = pads.size();
   int nets = 0;
   for (const Pad &p : pads) nets = std::max(nets, p.net + 1);
@@ -39,7 +39,7 @@ inline bool makePlan(const std::vector<Pad> &pads, int turn, float nearMm, size_
         for (int j = i + 1; j < n; j++) {
           if ((pads[i].net == pads[j].net) != (same == 1)) continue;
           if (same ? root(i) == root(j) : !todo[two(i, j)]) continue;   // already covered
-          if (!canTest(at[i], at[j])) continue;
+          if (!canTest(at[i], at[j], t ? h : w, t ? w : h)) continue;
           if (same) group[root(j)] = root(i); else todo[two(i, j)] = false;
           if (t < turn) continue;
           if (out.size() >= maxTests) return false;

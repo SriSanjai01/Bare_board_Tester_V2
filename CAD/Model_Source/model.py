@@ -72,6 +72,9 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
             printed(f"{side} {n} staple pin {i + 1}", arm(m(P.staple_pin().rotate((0, 0, 0), (0, 1, 0), -90).translate((-SHX + ST_IN + ST_LEG + 3.2, y, P.ST_Z)))), GREY, gd)
         bought(f"{side} {n} MG995", arm(m(mg995)), DARK, gd); bought(f"{side} {n} horn", arm(Q.horn(), a, o), METAL, gd)
         bought(f"{side} {n} shoulder bearing", arm(ebrg, 0, (*o, TOP_BRG)), METAL, gd)
+        bought(f"{side} {n} angle sensor AS5600", arm(m(Q.angle_sensor())), (.10, .35, .75), gd)
+        bought(f"{side} {n} sensor magnet", arm(Q.magnet(), 0, (*o, 0)), METAL, g)
+        for sg in (-1, 1): printed(f"{side} {n} sensor pin {'ab'[sg > 0]}", arm(m(P.lock_pin(P.SEN_TOP - P.SEN_PB + 1.5, THIN_D).rotate((0, 0, 0), (1, 0, 0), 180).translate((-SHX + P.SEN_PIN_X, SHY + sg * P.SEN_PIN_Y, P.SEN_TOP + 3)))), GREY, gd)
         printed(f"{side} {n} crank", arm(cr, a, o), ORANGE, g)
         add_part(f"{side} {n} elbow screw", t(Screw("ISO 4762", "M8x45", at=spot(e, Z0 + 8.2), direction="+Z")), group=g)
         z, h = (BEAM_Z, BEAM_H) if s == 1 else (BEAM_Z + .5, BEAM_H - 1)
@@ -83,9 +86,13 @@ for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY,
     gh = f"{side} head"; hp = lambda p, dz=0: arm(p, k["nose"], (*tip, dz)); no = math.radians(k["nose"])
     inhead = lambda q: (tip[0] + q[0] * math.cos(no) - q[1] * math.sin(no), tip[1] + q[0] * math.sin(no) + q[1] * math.cos(no))
     printed(f"{side} head frame", hp(head), BLUE, gh); printed(f"{side} wrist cap", hp(cap), BLUE, gh)
-    printed(f"{side} slider", hp(slider, -down), GREEN, gh); printed(f"{side} lift pinion", hp(P.lift_pinion(down)), ORANGE, gh)
+    printed(f"{side} slider", hp(slider, -down), GREEN, gh)
+    lift = min(PR_TRAVEL, max(0.0, down - TIP_UP))      # the needle is on the board: its receptacle floats up
+    printed(f"{side} probe collar", hp(P.probe_collar(), -down + lift), ORANGE, gh)
+    printed(f"{side} probe flag", hp(P.probe_flag(), -down + lift), ORANGE, gh)
+    bought(f"{side} touch sensor ITR9608", hp(Q.slot_sensor(), -down), DARK, gh); printed(f"{side} lift pinion", hp(P.lift_pinion(down)), ORANGE, gh)
     bought(f"{side} lift horn", hp(Q.lift_horn(down)), METAL, gh)
-    bought(f"{side} lift MG90S", hp(Q.lift_servo()), DARK, gh); bought(f"{side} spring probe", hp(Q.probe(), -down), GOLD, gh)
+    bought(f"{side} lift MG90S", hp(Q.lift_servo()), DARK, gh); bought(f"{side} spring probe", hp(Q.probe(), -down + min(PR_TRAVEL, max(0.0, down - TIP_UP))), GOLD, gh)
     printed(f"{side} head pin", hp(P.lock_pin(33).rotate((0, 0, 0), (1, 0, 0), 180).translate((-NOSE - P.TAIL_PIN, 0, CAP_Z + CAP_T + 3))), GREY, gh)
     sc = [("wrist", "M5x40", "M5", P.W)]
     for n, size, nut, q in sc:

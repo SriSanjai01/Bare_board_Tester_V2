@@ -73,7 +73,7 @@ CASE_Y = 9.0                                           # case top of the lift se
 # probe: receptacle R75-2W 1.32 x 26.5 (hole 0.2 larger) with a P75 pin
 PR_D, PR_L, PR_HOLE = 1.32, 26.5, 1.52
 # probe lift
-SLD_X, SLD_Y = 10.0, 14.0; SLD_C = -10.0    # slider section, centre behind the tip
+SLD_X, SLD_Y = 10.0, 14.0; SLD_C = -14.0    # slider section, centre behind the tip (4 mm further back: room for the touch sensor over the tip)
 LIFT_N = 16; LIFT_R = LIFT_N / 2; SLOT_Y = 3.5
 RACK_X = SLD_C - SLD_X / 2                  # rear face = tooth tips
 PIN_X = RACK_X + 1 - LIFT_R; PIN_Z = HB + 30.0
@@ -90,3 +90,8 @@ RACK_A, RACK_B = 18.0, CL_U + 8 - U0         # rack from the key backwards and f
 RACK_T = 8.0; RACK_TOP = DECK_Z - DECK_T - FIT; CL_SERVO_TOP = RACK_TOP - RACK_T - 4.0   # case top of the clamp servo
 PLATE_U, PLATE_V, PLATE_H = 23.8, 3.0, 6.0  # sliding servo plate: half width, edge depth, thickness
 TIP_GAP, LINE_GAP, FAR = 15.0, 2.0, 35.0     # safe positions: tips 15 mm apart and each 2 mm from the diagonal, or tips 35 mm apart
+# position sensing (sizes from seller listings, they vary: measure yours)
+MAG_D, MAG_H = 6.0, 2.5                     # diametric magnet of the AS5600, pressed and glued into the top of each crank stub
+SEN_W, SEN_T, SEN_CHIP, SEN_AIR = 23.0, 1.6, 1.8, 1.5   # AS5600 board (square), its thickness, chip height under it, air gap chip to magnet
+OPT_L, OPT_W, OPT_H, OPT_SLOT = 13.0, 6.3, 10.0, 5.0    # ITR9608 slot sensor: across the slot, along it, height, slot width
+PR_TRAVEL = 2.5                             # the receptacle floats this far up in the slider: the touch stroke
