@@ -1,7 +1,7 @@
 # Bare Board Tester V2
 
 A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for bare boards from **60 x 60 to 160 x 160 mm**: square, rectangular or round.
-Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
+Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The first version was built by team Voltforge4 for Hardware Hackathon 4.0: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
 
 > **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
 

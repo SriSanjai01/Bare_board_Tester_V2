@@ -68,7 +68,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#4c8dff"/><path d="M8 7v4.5M8 4.6v.4" stroke="#fff" stroke-width="1.7"/></symbol>
 </defs></svg>
 <div class="app">
-<div class="top"><div class="brand"><div class="logo">BT</div><div>Bare Board Tester<small>V2 · Voltforge4</small></div></div>
+<div class="top"><div class="brand"><div class="logo">BT</div><div>Bare Board Tester<small>V2 · Sri Sanjai A</small></div></div>
 <div class="pills"><span class="pill" id="pConn"><i class="dot"></i><span>Connecting</span></span><span class="pill" id="pClamp"><i class="dot"></i><span>Clamp</span></span><span class="pill" id="pArms"><i class="dot"></i><span>Arms</span></span><span class="pill" id="pProbe"><i class="dot"></i><span>Probes</span></span><span class="pill" id="pCal"><i class="dot"></i><span>Calibration</span></span></div>
 <button class="ghost" id="theme" title="Light or dark" aria-label="Light or dark">◐</button><button class="ghost" data-do="off">Motors off</button><button class="estop" data-do="stop" title="Stops every motor at once (key: Esc)">EMERGENCY STOP</button></div>
 <nav>
@@ -78,7 +78,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <div class="sep">Machine</div>
 <a href="#setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Set-up</a>
 <a href="#cal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Calibrate</a>
-<div class="foot">Bannari Amman Institute of Technology · Hardware Hackathon 4.0</div></nav>
+<div class="foot">Designed by Sri Sanjai A · Bannari Amman Institute of Technology</div></nav>
 <main>
 <div id="msg" role="status" aria-live="polite"></div>
 
