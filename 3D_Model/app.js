@@ -5,19 +5,21 @@ const camera = new THREE.PerspectiveCamera(32, 1, 10, 6000);
 camera.up.set(0, 0, 1);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
 view.append(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.minDistance = 200; controls.maxDistance = 2400;
 let dirty = true;
 controls.addEventListener('change', () => { dirty = true; });
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9490, 2.2));
-const sun = new THREE.DirectionalLight(0xffffff, 2.3);
+scene.add(new THREE.HemisphereLight(0xf4f6fa, 0x6b7280, 2.0));
+const fill = new THREE.DirectionalLight(0xdfe7ff, 0.7); fill.position.set(500, 400, 300); scene.add(fill);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(-300, -420, 800); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 1;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.8; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 100, far: 1800 });
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShadowMaterial({ opacity: 0.18 }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShadowMaterial({ opacity: 0.22 }));
 floor.receiveShadow = true; scene.add(floor);
 
 const JOBS = [
@@ -63,8 +65,15 @@ Promise.all([get('model.glb'), get('test.glb')]).then(([m, t]) => {
       node.parent.add(wrap); wrap.add(node);
       const meshes = [];
       node.traverse(o => {
-        if (o.isMesh) { o.geometry.computeVertexNormals(); o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.material.flatShading = true; o.castShadow = o.receiveShadow = true; meshes.push(o); }
-        if (o.isLine || o.isLineSegments) o.material.color.set(0x222222);
+        if (o.isMesh) {
+          o.geometry.computeVertexNormals();
+          o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.material.flatShading = true;
+          o.material.roughness = 0.62; o.material.metalness = 0.04;
+          o.material.polygonOffset = true; o.material.polygonOffsetFactor = 1; o.material.polygonOffsetUnits = 1;   // edges sit on top, no flicker
+          o.castShadow = true; o.receiveShadow = false;   // parts shadow the table only: no stripes on flat faces
+          meshes.push(o);
+        }
+        if (o.isLine || o.isLineSegments) { o.material = new THREE.LineBasicMaterial({ color: 0x1b2027, transparent: true, opacity: 0.32 }); }
         o.userData.part = name;
       });
       const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
