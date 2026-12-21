@@ -113,7 +113,7 @@ The name plate slides into two grooves on the front wall. Paint the raised lette
 
 **Easiest, no Arduino IDE:** plug the ESP32 in by USB, open the website's **Flash & test** tab in Chrome or Edge on a computer and press **Install the V2 firmware**. Then the **Dashboard** tab runs the tester over the same USB cable: press **Connect by USB**. No Wi-Fi needed.
 
-The ESP32 still makes its own Wi-Fi too, as below. Over USB it takes one command per line (`<id> /status`, `<id> /results <from>`, `<id> /cmd <json>`) and answers `@<id> <code> <json>`.
+Over USB the firmware takes one command per line (`<id> /status`, `<id> /results <from>`, `<id> /cmd <json>`) and answers `@<id> <code> <json>`.
 
 **With the Arduino IDE:**
 
@@ -124,9 +124,9 @@ UPLOAD
 1. Open v2_tester\v2_tester.ino in the Arduino IDE.
 2. Tools > Board > esp32 > DOIT ESP32 DEVKIT V1. Choose the port.
 3. Upload. If it waits at "Connecting...", hold the BOOT button on the board.
-4. Open the Serial Monitor at 115200 and press EN on the board. It shows the Wi-Fi password.
-5. Join the Wi-Fi "V2-Tester" with that password. Open 192.168.4.1 (only on that Wi-Fi)
-   There is no internet on this Wi-Fi. That is normal.
+4. Close the Arduino IDE (it holds the USB port). Keep the ESP32 plugged in.
+5. Open https://srisanjai01.github.io/Bare_board_Tester_V2/#dashboard in Chrome or Edge
+   and press "Connect by USB".
 
 FIRST SET-UP (the page leads you through it)
 1. Fit the parts: centre one motor at a time, then push its part on.
@@ -180,9 +180,7 @@ Cheap servos miss small pads. Expect to need pads of several millimetres until t
 
 ### The dashboard
 
-**[Open the dashboard on the website](https://srisanjai01.github.io/Bare_board_Tester_V2/#dashboard)**: press **Try the demo**, then **Load the example board**, to try it without the tester. With the tester plugged in by USB, press **Connect by USB** (Chrome or Edge on a computer).
-
-The same page is also inside the ESP32. Without USB, join its Wi-Fi "V2-Tester" and type `192.168.4.1` in the browser. That address only works while you are on that Wi-Fi. Dark and light theme. The red EMERGENCY STOP (or the Esc key) stops every motor.
+**[Open the dashboard on the website](https://srisanjai01.github.io/Bare_board_Tester_V2/#dashboard)**: press **Try the demo**, then **Load the example board**, to try it without the tester. With the tester plugged in by USB, press **Connect by USB** (Chrome or Edge on a computer). Dark and light theme. The red EMERGENCY STOP (or the Esc key) stops every motor.
 
 | Live test | Board files | Results |
 |---|---|---|
