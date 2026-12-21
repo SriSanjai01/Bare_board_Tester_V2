@@ -140,11 +140,13 @@ void allOff() {
   tip[0] = tip[1] = PARK;   // they must be parked by hand before the next start
 }
 
+void pollUsb();   // further down, with the web part
 // Waits and keeps the web page alive. false = stop now. safe = true goes on after Stop, to raise the probes.
 bool waitMs(uint32_t ms, bool safe = false) {
   uint32_t t0 = millis();
   do {
     server.handleClient();
+    pollUsb();
     if (cut || (stopAsked && !safe)) return false;
     delay(1);
   } while (millis() - t0 < ms);
@@ -367,9 +369,19 @@ void runJob() {
 }
 
 // ============================= WEB ============================
+// The same commands also come over the USB cable, one per line: "<id> /status", "<id> /results <from>", "<id> /cmd <json>".
+// The answer is one line: @<id> <code> <json>. Other lines on the USB port (start-up text) do not start with @.
+bool viaUsb = false;
+long usbId = 0, usbFrom = 0;
+String usbBody, usbLine;
 void reply(int code, JsonDocument &d) {
   String s;
   serializeJson(d, s);
+  if (viaUsb) {
+    Serial.printf("@%ld %d ", usbId, code);
+    Serial.println(s);
+    return;
+  }
   server.sendHeader("Cache-Control", "no-store");
   server.send(code, "application/json", s);
 }
@@ -409,7 +421,7 @@ void handleStatus() {
 void handleResults() {
   JsonDocument d;
   JsonArray a = d["results"].to<JsonArray>();
-  int from = max(0L, server.arg("from").toInt());
+  int from = max(0L, viaUsb ? usbFrom : server.arg("from").toInt());
   for (int i = from; i < doneCount && i < from + 60; i++) {   // [first pad, second pad, should be connected, is connected, result, reason]
     const Test &t = tests[i];
     JsonArray o = a.add<JsonArray>();
@@ -494,9 +506,9 @@ void saveCross() {
 }
 
 void handleCmd() {
-  if (!server.hasHeader("X-V2")) return fail("use the tester's own page");   // other web pages cannot send this
+  if (!viaUsb && !server.hasHeader("X-V2")) return fail("use the tester's own page");   // other web pages cannot send this (USB needs the cable)
   JsonDocument m;
-  if (deserializeJson(m, server.arg("plain"))) return fail("unreadable command");
+  if (deserializeJson(m, viaUsb ? usbBody : server.arg("plain"))) return fail("unreadable command");
   String c = m["do"] | "";
   // always allowed
   if (c == "off") { allOff(); return fine(); }
@@ -590,12 +602,36 @@ void handleCmd() {
   fail("unknown command");
 }
 
+void usbCommand(const String &l) {
+  int a = l.indexOf(' ');
+  if (a < 1) return;
+  int b = l.indexOf(' ', a + 1);
+  String path = b < 0 ? l.substring(a + 1) : l.substring(a + 1, b), rest = b < 0 ? String("") : l.substring(b + 1);
+  usbId = l.substring(0, a).toInt();
+  path.trim();
+  viaUsb = true;
+  if (path == "/status") handleStatus();
+  else if (path == "/results") { usbFrom = rest.toInt(); handleResults(); }
+  else if (path == "/cmd") { usbBody = rest; handleCmd(); usbBody = ""; }
+  else if (path == "/hello") { JsonDocument d; d["tester"] = "Bare Board Tester V2"; d["version"] = 2; reply(200, d); }
+  else fail("unknown request");
+  viaUsb = false;
+}
+void pollUsb() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n') { usbLine.trim(); if (usbLine.length()) usbCommand(usbLine); usbLine = ""; }
+    else if (usbLine.length() < 60000) usbLine += c;
+  }
+}
+
 // ============================ START ===========================
 void setup() {
   for (int i = 0; i < MOTORS; i++) { off(i); us[i] = US_MID; }
   pinMode(PIN_SENSE_DRIVE, OUTPUT);
   digitalWrite(PIN_SENSE_DRIVE, LOW);
   pinMode(PIN_SENSE_READ, INPUT_PULLDOWN);
+  Serial.setRxBufferSize(16384);   // a whole board comes in one line
   Serial.begin(115200);
 
   prefs.begin("v2tester", false);
@@ -629,6 +665,7 @@ void setup() {
 // The web page only records what to do. The work happens here, one job at a time.
 void loop() {
   server.handleClient();
+  pollUsb();
   if (job != J_NONE) {
     runJob();
     job = J_NONE;

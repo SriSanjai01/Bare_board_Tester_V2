@@ -5,6 +5,8 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 
 > **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
 
+**Website:** https://srisanjai01.github.io/Bare_board_Tester_V2/ : the 3D model, the dashboard (with a demo) and a page that flashes the firmware over USB.
+
 ![V2 model](Images/preview.png)
 
 - The board is split by a 45 degree line through its middle. One probe tests each half.
@@ -108,6 +110,12 @@ The four motor brackets slide down into grooves. A wedge behind each one takes o
 The name plate slides into two grooves on the front wall. Paint the raised letters so they stand out.
 
 ## 5. Upload the code
+
+**Easiest, no Arduino IDE:** plug the ESP32 in by USB, open the website's **Flash & test** tab in Chrome or Edge on a computer and press **Install the V2 firmware**. Then the **Dashboard** tab runs the tester over the same USB cable: press **Connect by USB**. No Wi-Fi needed.
+
+The ESP32 still makes its own Wi-Fi too, as below. Over USB it takes one command per line (`<id> /status`, `<id> /results <from>`, `<id> /cmd <json>`) and answers `@<id> <code> <json>`.
+
+**With the Arduino IDE:**
 
 Open [`Firmware/v2_tester/v2_tester.ino`](Firmware/v2_tester/v2_tester.ino) in the Arduino IDE. Keep all files of that folder together. You need the **esp32** board package and the **ArduinoJson** library (version 7).
 

@@ -150,14 +150,14 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <script>
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 let S={},cross=0,note='',running=false,B=null,CO=null,P=[],R=[],W=0,H=0,TURN=0,filt='all',t0=0;
-const SEC=4.5;
+const SEC=4.5;var OFFLINE='No answer from the tester. Is this device on the V2-Tester Wi-Fi?';   // the web copy changes this
 const M=[['Left arm, front motor (GPIO16)','Fit the crank as close as the teeth allow: point it straight towards you.'],['Left arm, back motor (GPIO17)','Fit the crank as close as the teeth allow: point it at the base, then turn it about 30° away from you.'],['Right arm, back motor (GPIO18)','Fit the crank as close as the teeth allow: point it straight away from you.'],['Right arm, front motor (GPIO19)','Fit the crank as close as the teeth allow: point it at the base, then turn it about 30° towards you.'],
 ['Left probe up/down (GPIO21)','Push the slider to the middle of its travel, about 6 mm below the top, then fit the gear.'],['Right probe up/down (GPIO22)','Push the slider to the middle of its travel, about 6 mm below the top, then fit the gear.'],
 ['Clamp, left pad (GPIO25)','Fit the gear with the pad where a board 133 mm wide would touch it (large pads), or 93 mm (small pads).'],['Clamp, right pad (GPIO26)','Fit the gear with the pad where a board 133 mm wide would touch it (large pads), or 93 mm (small pads).'],
 ['Clamp, front pad (GPIO27)','Fit the gear with the pad where a board 133 mm deep would touch it (large pads), or 93 mm (small pads).'],['Clamp, back pad (GPIO13)','Fit the gear with the pad where a board 133 mm deep would touch it (large pads), or 93 mm (small pads).']];
 function say(t,e){const m=$('#msg');m.textContent=t||'';m.className=e?'err':'soft'}
 async function get(p){const r=await fetch(p,{signal:AbortSignal.timeout(4000)});return r.json()}
-async function cmd(o){try{const r=await fetch('/cmd',{method:'POST',headers:{'X-V2':'1','Content-Type':'application/json'},body:JSON.stringify(o),signal:AbortSignal.timeout(4000)}),d=await r.json();note=d.error||'';if(note)say(note,1);return d}catch(e){note='';say('No answer from the tester. Is this device on the V2-Tester Wi-Fi?',1);return{error:'lost'}}}
+async function cmd(o){try{const r=await fetch('/cmd',{method:'POST',headers:{'X-V2':'1','Content-Type':'application/json'},body:JSON.stringify(o),signal:AbortSignal.timeout(4000)}),d=await r.json();note=d.error||'';if(note)say(note,1);return d}catch(e){note='';say(OFFLINE,1);return{error:'lost'}}}
 // views
 function route(){const v=(location.hash||'#dash').slice(1);all('.view').forEach(s=>s.classList.toggle('cur',s.id=='v-'+v));all('nav a').forEach(a=>a.classList.toggle('cur',a.getAttribute('href')=='#'+v))}
 addEventListener('hashchange',route);route();
@@ -275,6 +275,6 @@ async function poll(){try{S=await get('/status');draw();
 if(S.busy){note='';say(S.total&&S.current>=0?`Testing ${S.current+1} of ${S.total}`:'Moving…')}else if(S.error)say(S.error,1);else if(note)say(note,!/^(Saved|The two)/.test(note));else say(S.ready?(S.armsOn?'':'Set-up is finished. Switch the arms on.'):'Connected. Finish the set-up steps.');
 all('main button').forEach(b=>{if(b!=c&&!b.classList.contains('chip')&&b.id!='csv')b.disabled=S.busy});
 if(P.length&&W&&(running||S.done>R.length)){let r=[];do{r=(await get('/results?from='+R.length)).results;R.push(...r)}while(r.length==60);renderRes();marks();if(!S.busy)running=false}
-kpis();curPair()}catch(e){pill('#pConn','off','Offline');say('No answer from the tester. Is this device on the V2-Tester Wi-Fi?',1)}setTimeout(poll,500)}
+kpis();curPair()}catch(e){pill('#pConn','off','Offline');say(OFFLINE,1)}setTimeout(poll,500)}
 drawMap();kpis();restore().then(poll);
 </script></body></html>)PAGE";

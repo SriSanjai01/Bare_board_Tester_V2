@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash and test the V2 tester</title>
+<style>
+:root{--bg:#0f1012;--s1:#17181b;--s2:#1f2024;--s3:#2a2b30;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--ink:#ececec;--soft:#a3a3a3;--faint:#6f7177;--acc:#4c8dff;--good:#0aac23;--goodT:#53c556;--warn:#fbb315;--warnT:#fbb315;--bad:#dc3c3d;--badT:#ff6b6b}
+[data-theme=light]{--bg:#f3f4f6;--s1:#fff;--s2:#f7f8fa;--s3:#eceef2;--line:rgba(11,11,11,.10);--line2:rgba(11,11,11,.18);--ink:#0b0b0b;--soft:#55595f;--faint:#8a8f96;--acc:#1f6feb;--goodT:#006c10;--warnT:#8a5a00;--badT:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.top{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--s1);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.top b{flex:1}.estop{height:40px;padding:0 18px;border:0;border-radius:9px;background:var(--bad);color:#fff;font-weight:750;letter-spacing:.6px;cursor:pointer}
+main{max-width:1100px;margin:auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 6px}.sub{color:var(--soft);margin:0 0 18px;max-width:75ch}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+.num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;font-size:13px;margin-right:8px}
+.btn{height:40px;padding:0 14px;border:1px solid var(--line2);border-radius:8px;background:var(--s2);color:var(--ink);cursor:pointer;font:inherit;font-weight:550}
+.btn:hover{background:var(--s3)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.soft{color:var(--soft)}.faint{color:var(--faint);font-size:13px}
+.checks{list-style:none;margin:10px 0 0;padding:0}.checks li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.checks li:first-child{border:0}
+.st{min-width:84px;font-weight:650}.ok{color:var(--goodT)}.bad{color:var(--badT)}.wait{color:var(--faint)}.warnT{color:var(--warnT)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.m{background:var(--s2);border-radius:10px;padding:10px 12px}.m b{display:block;font-size:14px}.m .row{margin-top:8px}
+.warnbox{border:1px solid rgba(251,179,21,.4);background:rgba(251,179,21,.08);border-radius:10px;padding:10px 12px;margin:10px 0}
+pre{background:var(--s2);border-radius:8px;padding:10px;max-height:180px;overflow:auto;font:12.5px/1.4 Consolas,monospace;margin:10px 0 0}
+esp-web-install-button button{height:40px;padding:0 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;font-weight:650;cursor:pointer}
+input[type=number]{height:36px;width:80px;padding:0 8px;border:1px solid var(--line2);border-radius:8px;background:var(--s2);color:var(--ink);font:inherit}
+</style>
+</head>
+<body>
+<div class="top"><b>Bare Board Tester V2 · Flash and test</b><span class="soft" id="conn">Not connected</span><button class="btn" id="disc" hidden>Disconnect</button><button class="estop" id="stop" title="Stops every motor (key: Esc)">EMERGENCY STOP</button></div>
+<main>
+<h1>Plug in, flash, test</h1>
+<p class="sub">Plug the ESP32 of the tester into this computer with a USB cable and switch on the 5 V motor supply. Use Chrome or Edge on a computer: only they can reach a USB port from a web page. Afterwards the <a href="../dashboard/" style="color:var(--acc)">dashboard</a> runs the board tests over the same cable, no Wi-Fi needed.</p>
+<p class="warnbox" id="nousb" hidden>This browser cannot open a USB port. Open this page in Chrome or Edge on a computer.</p>
+
+<div class="card"><h2><span class="num">1</span>Put the firmware on the ESP32</h2>
+<p class="soft">Press the button, choose the ESP32's port (often “CP210x” or “CH340”) and Install. It takes about a minute. If it hangs at “Connecting”, hold the BOOT button on the ESP32. When it asks to erase the device: say No to keep a saved set-up and calibration, Yes for a fresh start.</p>
+<div class="row"><esp-web-install-button manifest="manifest.json"><button slot="activate">Install the V2 firmware</button><span slot="unsupported" class="soft">Flashing needs Chrome or Edge on a computer.</span></esp-web-install-button><span class="faint" id="fwinfo"></span></div></div>
+
+<div class="card"><h2><span class="num">2</span>Connect and check it</h2>
+<p class="soft">Connects over the same cable and checks the parts that do not move: nothing turns.</p>
+<div class="row"><button class="btn pri" id="go">Connect and check</button></div>
+<ul class="checks" id="checks"></ul>
+<details><summary class="faint" style="margin-top:8px;cursor:pointer">What the ESP32 printed</summary><pre id="log">–</pre></details></div>
+
+<div class="card"><h2><span class="num">3</span>Test every motor, one at a time</h2>
+<div class="warnbox"><b>Keep hands clear.</b> A motor that is switched on jumps to its position at full speed. The parts (cranks, gears) may stay off for this test. Esc or EMERGENCY STOP stops everything.</div>
+<div class="grid" id="motors"></div>
+<div class="row" style="margin-top:12px"><button class="btn" id="alloff">All motors off</button></div></div>
+
+<div class="card"><h2><span class="num">4</span>Probe wires and clamp</h2>
+<div class="row"><button class="btn" id="touch">Are the two probe tips connected?</button><span id="touchOut" class="soft">Touch the two tips together, then press.</span></div>
+<div class="row" style="margin-top:12px"><label class="soft">Width <input type="number" id="w" value="100" min="60" max="160"></label><label class="soft">Depth <input type="number" id="h" value="100" min="60" max="160"></label><button class="btn" id="open">Open the clamp</button><span class="faint">Close and the full set-up are on the dashboard.</span></div></div>
+<p class="faint">Nothing on this page sends a board coordinate. Arm moves and the set-up steps are on the dashboard, where the firmware checks every limit.</p>
+</main>
+<script src="../shared/link.js"></script>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script>
+const $ = id => document.getElementById(id);
+if (!Link.supported) $('nousb').hidden = false;
+fetch('manifest.json').then(r => r.json()).then(m => $('fwinfo').textContent = `Firmware ${m.version}, built ${m.built}`).catch(() => {});
+const M = ['Left arm, front motor (GPIO16)', 'Left arm, back motor (GPIO17)', 'Right arm, back motor (GPIO18)', 'Right arm, front motor (GPIO19)', 'Left probe lift (GPIO21)', 'Right probe lift (GPIO22)', 'Clamp left pad (GPIO25)', 'Clamp right pad (GPIO26)', 'Clamp front pad (GPIO27)', 'Clamp back pad (GPIO13)'];
+$('motors').innerHTML = M.map((n, i) => `<div class="m"><b>${n}</b><span class="faint" id="u${i}">off</span><div class="row">${i == 4 || i == 5 ? `<button class="btn" data-lift="${i - 4}" data-x="-5">−5°</button><button class="btn" data-lift="${i - 4}" data-x="5">+5°</button>` : ''}<button class="btn" data-c="${i}">Centre</button></div></div>`).join('');
+function show(mode) {
+  $('conn').textContent = mode === 'usb' ? 'Connected by USB' : 'Not connected'; $('conn').className = mode === 'usb' ? 'ok' : 'soft';
+  $('disc').hidden = mode !== 'usb';
+  for (const b of document.querySelectorAll('main .btn')) if (b.id !== 'go') b.disabled = mode !== 'usb';
+}
+Link.on(show); show('none');
+const list = $('checks');
+function check(text) { const li = document.createElement('li'); li.innerHTML = `<span class="st wait">…</span><span>${text}</span>`; list.append(li); return (ok, extra, cls) => { li.firstChild.textContent = ok === null ? 'Note' : ok ? 'OK' : 'Problem'; li.firstChild.className = 'st ' + (cls || (ok === null ? 'warnT' : ok ? 'ok' : 'bad')); if (extra) li.lastChild.textContent += ' ' + extra; }; }
+$('go').onclick = async () => {
+  list.textContent = '';
+  let c = check('The ESP32 answers on the USB port and runs the V2 firmware.');
+  try { if (Link.mode !== 'usb') await Link.connect(); c(true); } catch (e) { c(false, '– ' + e.message); return; }
+  const s = await Link.status();
+  check('All motors are off after start-up, as they should be.')(s.us.every(u => !u), s.us.some(u => u) ? '– some motor already has a signal.' : '');
+  check('Probe heights saved.')(s.up[0] && s.up[1] && s.down[0] && s.down[1] ? true : null, s.heights ? '' : '– not yet: set them on the dashboard (Set-up).');
+  check('Both arms calibrated with the cross sheet.')(s.calibrated[0] && s.calibrated[1] ? true : null, s.calibrated[0] && s.calibrated[1] ? `– worst miss ${Math.max(...s.fit).toFixed(1)}°.` : '– not yet: Calibrate on the dashboard.');
+  const t = check('Probe wires: the tips are apart now, so the tester must read “not connected”.');
+  try { const d = await Link.cmd({ do: 'touch' }); t(d.connected === false, d.connected ? '– it reads connected: check the probe wires for a short, or keep the tips apart.' : ''); } catch (e) { t(false, '– no answer.'); }
+  $('log').textContent = Link.log.join('\n').replace(/Password:.*$/m, 'Password:   (hidden here)') || '–';
+};
+$('disc').onclick = () => Link.close();
+$('stop').onclick = () => Link.cmd({ do: 'stop' }).catch(() => {});
+addEventListener('keydown', e => { if (e.key === 'Escape') $('stop').onclick(); });
+$('alloff').onclick = () => Link.cmd({ do: 'off' });
+$('motors').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset.c !== undefined ? await Link.cmd({ do: 'centre', n: +b.dataset.c }) : await Link.cmd({ do: 'lift', side: +b.dataset.lift, x: +b.dataset.x });
+  if (d.error) alert(d.error);
+};
+$('touch').onclick = async () => { const d = await Link.cmd({ do: 'touch' }); $('touchOut').textContent = d.error || (d.connected ? 'Connected: the tips touch, the probe wires work.' : 'Not connected.'); };
+$('open').onclick = async () => { const d = await Link.cmd({ do: 'open', w: +$('w').value, h: +$('h').value }); if (d.error) alert(d.error); };
+setInterval(async () => { if (Link.mode !== 'usb') return; try { const s = await Link.status(); s.us.forEach((u, i) => $('u' + i).textContent = u ? u + ' µs' : 'off'); } catch (e) {} }, 700);
+document.querySelector('esp-web-install-button').addEventListener('click', () => Link.close(), true);   // the flasher needs the port to itself
+</script>
+</body>
+</html>

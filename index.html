@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bare Board Tester V2</title>
+<meta name="description" content="A fully 3D-printed flying-probe tester for bare boards from 60 to 160 mm. Team Voltforge4.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#16181b);--panel:light-dark(#ffffff,#22252a);--ink:light-dark(#14211f,#eef1ee);--soft:light-dark(#50605d,#aab5b2);--line:light-dark(#d6dcd8,#3a4045);--teal:light-dark(#0b6b6f,#4fc3c1);--orange:#f39a2b;--deep:#0e2a2b}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+a{color:var(--teal)}a:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--panel);border-bottom:1px solid var(--line);padding:8px max(12px,calc(50% - 560px))}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:none;padding:8px 14px;border-radius:8px;text-decoration:none;color:var(--ink);font-weight:550;white-space:nowrap}
+nav a:hover{background:var(--bg)}nav a[aria-current]{background:var(--teal);color:light-dark(#fff,#10201f)}
+.in{max-width:1120px;margin:auto;padding:0 max(16px,4vw)}
+.hero{background:var(--deep);color:#fff}
+.hero .grid{max-width:1120px;margin:auto;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;padding:48px max(16px,4vw)}
+.hero h1{font-size:clamp(32px,4.4vw,52px);line-height:1.05;margin:0 0 16px;letter-spacing:-.015em}
+.hero p{color:#cfe0dd;max-width:46ch}.hero img{width:100%;border-radius:12px;background:#f2f3ef}
+.status{display:inline-block;background:rgba(243,154,43,.18);color:#ffc47a;border:1px solid rgba(243,154,43,.5);border-radius:999px;padding:3px 12px;font-size:15px;font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btns a{padding:10px 16px;border:1px solid #5d7c7b;border-radius:8px;color:#fff;text-decoration:none;font-weight:600}
+.btns .go{background:var(--orange);border-color:var(--orange);color:#1d1404}.btns a:hover{border-color:#fff}
+section{padding:48px 0;border-bottom:1px solid var(--line)}
+h2{font-size:28px;line-height:1.2;margin:0 0 14px}h3{margin:0 0 4px;font-size:19px}
+.try{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.try a{display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;color:var(--ink);text-decoration:none}
+.try a:hover{border-color:var(--teal)}.try img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#f2f3ef}
+.try div{padding:14px 16px}.try h3{color:var(--teal)}.try span{color:var(--soft);font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+ol{margin:0;padding-left:1.3em}ol li{padding:3px 0 8px 6px}ol li::marker{color:var(--teal);font-weight:700}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}dt{font-weight:500}dd{margin:0;color:var(--soft);text-align:right}dd.yes{color:light-dark(#00701a,#53c556);font-weight:600}
+.team{font-size:22px;font-weight:600;margin:0}
+.photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+figure{margin:0}figure img{width:100%;border-radius:10px;border:1px solid var(--line);background:#f2f3ef;display:block}figcaption{color:var(--soft);font-size:15px;padding-top:6px}
+.full{padding:0;border:0}.full iframe{display:block;width:100%;height:calc(100vh - 57px);border:0}
+.full>p{margin:0;padding:8px 16px;background:light-dark(#fff4e2,#3a2c14);border-bottom:1px solid var(--line);font-size:15px}
+.full>p+iframe{height:calc(100vh - 98px)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:15px;color:var(--soft)}
+.code{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start}
+.code .files{display:grid;gap:4px}
+.code button{font:500 16px/1.3 inherit;font-family:inherit;text-align:left;min-height:44px;padding:8px 12px;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer}
+.code button:hover{background:var(--panel)}.code button[aria-pressed=true]{background:var(--teal);color:light-dark(#fff,#10201f)}
+pre{margin:0;overflow:auto;height:min(76vh,820px);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;font:14px/1.5 Consolas,"Cascadia Mono",Menlo,monospace;tab-size:2}
+.scroll{overflow-x:auto}
+footer{padding:32px 0;color:var(--soft);font-size:15px}
+@media(max-width:860px){.hero .grid,.two,.code{grid-template-columns:minmax(0,1fr)}.try{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.photos{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<nav aria-label="Sections"><a href="#home">Overview</a><a href="#model">3D model</a><a href="#dashboard">Dashboard</a><a href="#flash">Flash &amp; test</a><a href="#build">Print &amp; build</a><a href="#code">Code</a></nav>
+
+<div class="view" id="v-home">
+<header class="hero"><div class="grid">
+ <div>
+  <span class="status">Design stage: checked in CAD and simulation, not built yet</span>
+  <h1>Bare Board Tester V2</h1>
+  <p>A fully 3D-printed flying-probe tester for bare circuit boards from 60 × 60 to 160 × 160 mm, square, rectangular or round. It reads the board's KiCad files, so a new board needs no new fixture.</p>
+  <p>The second version of our Auto-Clamp Dual Flying-Probe PCB Tester. Team Voltforge4, Hardware Hackathon 4.0.</p>
+  <div class="btns"><a class="go" href="#model">Open the 3D model</a><a href="#dashboard">Dashboard</a><a href="#flash">Flash &amp; test</a></div>
+ </div>
+ <img src="Images/preview.png" alt="3D model of the V2 tester: a square printed base, four clamp pads around a board and two arms with probe heads">
+</div></header>
+
+<main>
+<section><div class="in">
+ <h2>Try it here</h2>
+ <div class="try">
+  <a href="#model"><img src="Images/preview_top.png" alt="The V2 model from above" loading="lazy"><div><h3>Interactive 3D model</h3><span>Turn the machine, play a board test, spread its 152 parts and click a part to see what it does. Works on phones too.</span></div></a>
+  <a href="#dashboard"><img src="Images/dashboard_live.jpg" alt="The V2 dashboard during a test" loading="lazy"><div><h3>Dashboard</h3><span>The tester's own page. Plug the tester in by USB, or press “Try the demo” to watch a pretend test with no hardware.</span></div></a>
+  <a href="#flash"><img src="Images/preview_esp32_holder.png" alt="The ESP32 in its printed holder" loading="lazy"><div><h3>Flash &amp; test</h3><span>Put the firmware on the ESP32 from the browser, then check the motors and the probe wires over the same USB cable. Chrome or Edge on a computer.</span></div></a>
+ </div>
+</div></section>
+
+<section><div class="in two">
+ <div>
+  <h2>How it works</h2>
+  <ol>
+   <li>The dashboard reads the board size, the pads and the routed copper from the KiCad layout. A coordinate file (IPC-D-356 or position file) double-checks every pad.</li>
+   <li>Four flat pads, each on its own MG90S servo, push the board to the exact middle, whatever its shape.</li>
+   <li>A 45° line splits the board in two. Each five-bar arm, moved by two MG995 servos, reaches only its own half, so the arms never meet.</li>
+   <li>An MG90S with a gear lowers each spring probe onto a pad.</li>
+   <li>One probe sends a signal and the other reads it. Pads joined by copper must connect, all others must stay apart: the dashboard shows opens and shorts live.</li>
+  </ol>
+ </div>
+ <div>
+  <h2>Where it stands</h2>
+  <dl>
+   <div><dt>All 152 parts, joints and clearances</dt><dd class="yes">Checked in CAD</dd></div>
+   <div><dt>Every part fits a 220 mm print bed</dt><dd class="yes">Checked in CAD</dd></div>
+   <div><dt>Firmware: arm moves, clamp, test plan, faults</dt><dd class="yes">Checked in a simulation</dd></div>
+   <div><dt>Reading KiCad routing, cross-checking files</dt><dd class="yes">Checked on 15 KiCad demo boards</dd></div>
+   <div><dt>Firmware builds for the ESP32</dt><dd class="yes">Yes</dd></div>
+   <div><dt>Printing and assembly</dt><dd>Next step</dd></div>
+   <div><dt>Test of a real board</dt><dd>Next step</dd></div>
+   <div><dt>Probe accuracy</dt><dd>To be measured</dd></div>
+  </dl>
+ </div>
+</div></section>
+
+<section><div class="in">
+ <h2>Team Voltforge4</h2>
+ <p class="team">Tejhaswini B S, Sri Sanjai A, Vinith M K, Dinesh P</p>
+ <p>Electronics and Communication Engineering, Bannari Amman Institute of Technology</p>
+ <div class="photos" style="margin-top:24px">
+  <figure><img src="Images/clamp_shapes.png" alt="Four pads centring a square, a rectangular and a round board" loading="lazy"><figcaption>The four pads centre any shape</figcaption></figure>
+  <figure><img src="Images/preview_name_plate.png" alt="The printed name plate" loading="lazy"><figcaption>The name plate on the front wall</figcaption></figure>
+ </div>
+</div></section>
+</main>
+</div>
+
+<section class="view full" id="v-model" hidden><iframe data-src="3D_Model/" title="Interactive 3D model"></iframe></section>
+
+<section class="view full" id="v-dashboard" hidden><p>Plug the tester in by USB and press Connect (Chrome or Edge on a computer), or press <b>Try the demo</b>, then <b>Load the example board</b>. Demo results are invented, not measured.</p><iframe data-src="dashboard/" title="Dashboard" allow="serial"></iframe></section>
+
+<section class="view full" id="v-flash" hidden><iframe data-src="flash/" title="Flash and test" allow="serial"></iframe></section>
+
+<section class="view" id="v-build" hidden><div class="in">
+ <h2>Print</h2>
+ <p>36 files, 102 pieces, about 1.7 to 2.7 kg of PLA or PETG. 0.2 mm layers, 4 walls, 30 to 40 % infill. Every file is the right way up, in millimetres. The largest piece is 210 mm. Measure the MG995 horn before you print the cranks, and your ESP32 board before you print its holder.</p>
+ <p><a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/3D_Print_STL" target="_blank" rel="noopener">All print files (STL)</a> · <a href="CAD/Flying_Probe_Tester_V2.step" download>Full model (STEP)</a> · <a href="Firmware/cross_sheet.pdf" target="_blank">Cross sheet for calibration (PDF)</a></p>
+ <div class="photos" style="margin:24px 0 40px">
+  <figure><img src="Images/base_steps.png" alt="The base put together in four steps" loading="lazy"><figcaption>The base: decks join with puzzle tabs, then the walls slide in</figcaption></figure>
+  <figure><img src="Images/bracket_steps.png" alt="A motor bracket in three steps" loading="lazy"><figcaption>Motor brackets slide down grooves, a wedge takes out the play</figcaption></figure>
+  <figure><img src="Images/preview_motor_staples.png" alt="Servo held by printed staples" loading="lazy"><figcaption>Servos are held by printed staples</figcaption></figure>
+  <figure><img src="Images/preview_clamp.png" alt="Clamp pad with rack and gear" loading="lazy"><figcaption>Each clamp pad: rack, gear and MG90S</figcaption></figure>
+ </div>
+ <div class="two">
+  <div><h2>Buy</h2><table><tr><th>Part</th><th>Count</th></tr>
+   <tr><td>MG995 servo with horn</td><td>4</td></tr><tr><td>MG90S servo with horn</td><td>6</td></tr>
+   <tr><td>Bearing 608ZZ (8 × 22 × 7)</td><td>12</td></tr><tr><td>Bearing 625ZZ (5 × 16 × 5)</td><td>4</td></tr>
+   <tr><td>Bolt M8 × 45 with nut</td><td>4</td></tr><tr><td>Bolt M5 × 40 with nut</td><td>2</td></tr>
+   <tr><td>P75 spring probe with R75 holder</td><td>2</td></tr><tr><td>ESP32 DevKit V1, 30 pins</td><td>1</td></tr>
+   <tr><td>5 V supply for the motors, about 10 A (estimate)</td><td>1</td></tr><tr><td>Capacitor 1000 µF, 10 V or more</td><td>1</td></tr><tr><td>Resistor 1 kΩ</td><td>2</td></tr></table></div>
+  <div><h2>Wire</h2><table><tr><th>Part</th><th>ESP32 pin</th></tr>
+   <tr><td>Left arm: front, back motor</td><td>GPIO16, GPIO17</td></tr><tr><td>Right arm: back, front motor</td><td>GPIO18, GPIO19</td></tr>
+   <tr><td>Probe up/down: left, right</td><td>GPIO21, GPIO22</td></tr><tr><td>Clamp pads: left, right, front, back</td><td>GPIO25, GPIO26, GPIO27, GPIO13</td></tr>
+   <tr><td>Probe wires, each through 1 kΩ: left, right</td><td>GPIO32, GPIO33</td></tr></table>
+   <p>Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.</p></div>
+ </div>
+</div></section>
+
+<section class="view" id="v-code" hidden><div class="in">
+ <h2>Firmware</h2>
+ <p>The ESP32 serves the dashboard on its own Wi-Fi (V2-Tester, http://192.168.4.1) and answers the same requests over the USB cable. The <a href="#flash">Flash &amp; test</a> page puts it on the board without the Arduino IDE.</p>
+ <div class="code"><div class="files" id="files"></div><div><pre id="source" tabindex="0" aria-label="File contents">Loading…</pre></div></div>
+</div></section>
+
+<footer id="foot"><div class="in">
+ <p>Source files on GitHub: <a href="https://github.com/SriSanjai01/Bare_board_Tester_V2" target="_blank" rel="noopener">V2</a>, <a href="https://srisanjai01.github.io/Hardware_Hackathon4.0_Automated_PCB_Tester/" target="_blank" rel="noopener">first version</a>.</p>
+ <p>Voltforge4, Hardware Hackathon 4.0, 2026</p>
+</div></footer>
+<script>
+{
+const FILES = ['Firmware/v2_tester/v2_tester.ino', 'Firmware/v2_tester/plan.h', 'Firmware/v2_tester/arm_math.h', 'Firmware/v2_tester/board_js.h', 'Firmware/v2_tester/page.h', 'shared/link.js', '3D_Model/app.js'];
+const files = document.getElementById('files'), source = document.getElementById('source');
+files.innerHTML = FILES.map(f => `<button data-f="${f}">${f.startsWith('3D') ? '3D model app.js' : f.split('/').pop()}</button>`).join('');
+let open;
+async function read(f) {
+  open = f;
+  for (const b of files.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.f === f);
+  source.textContent = 'Loading…';
+  let t;
+  try { const r = await fetch(f); if (!r.ok) throw r.status; t = await r.text(); } catch { t = 'This file could not be loaded. Check the internet connection and click it again.'; }
+  if (open === f) { source.textContent = t; source.scrollTop = 0; }
+}
+files.onclick = e => { if (e.target.dataset.f) read(e.target.dataset.f); };
+const tabs = [...document.querySelectorAll('nav a')];
+function show() {
+  const id = tabs.some(a => a.hash === location.hash) ? location.hash.slice(1) : 'home';
+  for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== 'v-' + id;
+  for (const a of tabs) { const on = a.hash === '#' + id; on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); if (on) a.parentNode.scrollLeft = a.offsetLeft - a.parentNode.clientWidth / 2 + a.offsetWidth / 2; }
+  const frame = document.getElementById('v-' + id).querySelector('iframe');
+  document.getElementById('foot').hidden = !!frame;
+  if (frame && !frame.src) frame.src = frame.dataset.src;
+  if (id === 'code' && !open) read(FILES[0]);
+  document.title = (id === 'home' ? '' : tabs.find(a => a.hash === '#' + id).textContent.replace('&amp;', '&') + ' | ') + 'Bare Board Tester V2';
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', show); show();
+}
+</script>
+</body>
+</html>
