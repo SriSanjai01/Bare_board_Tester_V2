@@ -13,9 +13,11 @@ POD_OUT = 0.35                                       # the wedge pushes the brac
 WG_W, WG_Z0, WG_Z1, WG_T, WG_S = 20.0, 46.0, 84.0, 1.6, 1 / 12   # wedge: width, lower and upper end, thickness at the lower end, slope
 # side walls: puzzle tabs and one wedge each. (distance from the middle of the side, depth of the wall there)
 WX_TABS, WX_WEDGE, WX_PADS = ((43.0, 11.0), (87.0, 11.0), (120.0, 5.0)), (65.0, 11.0), ((31.0, 99.0, 11.0),)                 # motor bracket sides
-WE_TABS, WE_WEDGE, WE_PADS = ((82.5, 9.0), (125.5, 9.0)), (104.0, 9.0), ((71.5, 136.5, 9.0),)                              # short end wall with the ESP32
-WN_TABS, WN_WEDGE, WN_PADS = ((31.0, 9.0), (125.0, 9.0)), (78.0, 9.0), ((20.0, 42.0, 9.0), (66.0, 90.0, 9.0), (114.0, 136.0, 9.0))  # long end wall with the name plate
+WE_TABS, WE_WEDGE, WE_PADS = ((82.5, 9.0), (125.5, 9.0)), (104.0, 9.0), ((71.5, 135.8, 9.0),)                              # short end wall with the ESP32
+WN_TABS, WN_WEDGE, WN_PADS = ((31.0, 9.0), (125.0, 9.0)), (78.0, 9.0), ((20.0, 42.0, 9.0), (66.0, 90.0, 9.0), (114.0, 135.8, 9.0))  # long end wall with the name plate
 W_SPLIT, W_OUT = 65.0, 0.35                          # joint between short and long end wall, how far the wedge pushes a wall out
+WJ_N, WJ_W, WJ_D, WJ_T, WJ_PAD, WJ_Z = 5.0, 8.0, 5.0, 11.0, 17.5, 43.0   # wall to wall dovetails: neck, width, depth, their centre and the thickness of the wall there, height
+WJ_C = 136.0                                         # corner joints, distance from the middle of the side
 LEG, LEG_Z = 8.0, 0.2                                # legs under the outer end of the drive brackets
 DT_Z = 20.0                                          # bottom stop of that groove
 KEY_N, KEY_W2, KEY_D, KEY_GAP, KEY_Z0 = 8.0, 14.0, 8.0, 0.15, 44.0   # puzzle tabs between the base quarters

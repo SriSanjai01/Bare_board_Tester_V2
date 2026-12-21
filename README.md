@@ -23,9 +23,9 @@ Team **Voltforge4**, Hardware Hackathon 4.0. First version: [main project](https
 | [`deck_with_slot`](3D_Print_STL/deck_with_slot_x2.stl) | 2 | 150 x 150 x 32 | upside down |
 | [`deck_plain`](3D_Print_STL/deck_plain_x2.stl) | 2 | 158 x 158 x 32 | upside down |
 | [`side_wall_front`](3D_Print_STL/side_wall_front_x2.stl) | 2 | 19 x 150 x 70 | upside down, use a brim |
-| [`side_wall_back`](3D_Print_STL/side_wall_back_x2.stl) | 2 | 19 x 150 x 70 | upside down, use a brim |
-| [`end_wall_short`](3D_Print_STL/end_wall_short_x2.stl) | 2 | 88 x 17 x 70 | upside down, use a brim |
-| [`end_wall_long`](3D_Print_STL/end_wall_long_x2.stl) | 2 | 210 x 17 x 70 | upside down, use a brim |
+| [`side_wall_back`](3D_Print_STL/side_wall_back_x2.stl) | 2 | 19 x 155 x 70 | upside down, use a brim |
+| [`end_wall_short`](3D_Print_STL/end_wall_short_x2.stl) | 2 | 85 x 18 x 70 | upside down, use a brim |
+| [`end_wall_long`](3D_Print_STL/end_wall_long_x2.stl) | 2 | 210 x 18 x 70 | upside down, use a brim |
 | [`wedge`](3D_Print_STL/wedge_x12.stl) | 12 | 10 x 38 x 20 |  |
 | [`drive_bracket_A`](3D_Print_STL/drive_bracket_A_x2.stl) | 2 | 149 x 68 x 86 |  |
 | [`drive_bracket_B`](3D_Print_STL/drive_bracket_B_x2.stl) | 2 | 149 x 68 x 86 |  |
@@ -84,9 +84,9 @@ Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put 
 
 ## 4. Assemble
 
-![Base in three steps](Images/base_steps.png)
+![Base in four steps](Images/base_steps.png)
 
-The base is put together upside down: join the 4 decks with their puzzle tabs, push the 8 walls in until they stop, then push a wedge behind each wall, thick end out, until it is tight. All 12 wedges are the same part. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
+The base is put together upside down: join the 4 decks with their puzzle tabs, push the 8 walls in one by one until they stop (they also lock into each other with puzzle joints at the corners and in the middle of each side), then push a wedge behind each wall, thick end out, until it is tight. All 12 wedges are the same part. The full order is in [`CAD/Model_Source/NOTES.md`](CAD/Model_Source/NOTES.md). The complete machine is [`CAD/Flying_Probe_Tester_V2.step`](CAD/Flying_Probe_Tester_V2.step).
 
 ![Motor bracket in three steps](Images/bracket_steps.png)
 

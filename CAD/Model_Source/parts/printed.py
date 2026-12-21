@@ -131,6 +131,17 @@ def wall_body(s0, s1, tabs, wedge, pads):
     for t in tabs: w = w.union(wall_tab(*t))
     s, d = wedge; f = -H + d + .1; t = lambda z: f - WG_T - (68 - z) * WG_S - .02     # sloped recess for the wedge
     return w.cut(WP("XZ", origin=(0, -s + WG_W / 2 + GAP, 0)).polyline([(-H + d + 2, -1), (-H + d + 2, DECK_U + 1), (t(DECK_U + 1), DECK_U + 1), (t(26), 26), (t(26), -1)]).close().extrude(WG_W + 2 * GAP))
+def joint_pad(s0, s1, thick=WJ_PAD):
+    """Thicker wall around a wall joint, below the deck blocks. 45 degrees on top: prints upside down without supports."""
+    x = -HALF + WALL - .5
+    return WP("XZ", origin=(0, -s0, 0)).polyline([(x, 0), (-HALF + thick, 0), (-HALF + thick, WJ_Z - thick + WALL), (-HALF + WALL, WJ_Z), (x, WJ_Z)]).close().extrude(s1 - s0)
+def joint_tab(s, way, gap=0.0):
+    """Vertical dovetail at the end of a wall, pointing along the wall (way = 1: away from the middle). With gap: its pocket."""
+    pts = [(-HALF + WJ_T + b, -(s + way * a)) for a, b in dove(WJ_N, WJ_W, WJ_D, gap, over=.6)]
+    t = WP("XY", origin=(0, 0, -1 if gap else 0)).polyline(pts).close().extrude(WJ_Z + 2)
+    if gap: return t
+    t = t.intersect(joint_pad(s - 20, s + 20)); top = WJ_Z - WJ_PAD + WALL
+    return t.cut(WP("YZ", origin=(-HALF, 0, 0)).polyline([(-s, top), (-s - way * 12, top - 12), (-s - way * 12, 60), (-s, 60)]).close().extrude(40))
 def wall_wedge(s, depth):
     """The bracket wedge again, upside down: pushed in from below between deck block and wall."""
     return wedge().translate((HALF, -SHY - 11, 0)).rotate((0, 0, 0), (1, 0, 0), 180).translate((-HALF + depth + .1, -s, 68 + WG_Z0))
@@ -141,15 +152,18 @@ def end_grooves(clamp):
 def cut_all(p, tools): return cq.Workplane(obj=p.val().cut(*[v for h in tools for v in h.solids().vals()]))
 def side_wall(clamp):
     """Wall of a motor bracket. clamp: the one at the front left, else its mirror image at the back left."""
-    w = wall_body(.1, HALF, WX_TABS, WX_WEDGE, WX_PADS)
-    lead = WP("YZ", origin=(-HALF - 5, -14, 34)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)     # servo lead
+    w = wall_body(.1, HALF, WX_TABS, WX_WEDGE, WX_PADS).union(joint_pad(.1, 9))
+    w = w.union(joint_pad(133.5, HALF - WALL - .1, HALF - WJ_C)).cut(SWAP(joint_tab(WJ_C, 1, KEY_GAP)))      # corner
+    w = w.cut(joint_tab(0, 1, KEY_GAP)) if clamp else w.union(joint_tab(.1, -1))                              # middle of the side
+    lead = WP("YZ", origin=(-HALF - 5, -19, 34)).polyline([(-7, 0), (0, 7), (7, 0), (0, -7)]).close().extrude(30)     # servo lead
     w = cut_all(w, pod_grooves() + [lead])
     return w if clamp else w.mirror("XZ")
 def end_wall(clamp):
     """clamp: short wall with the ESP32 grooves (front left). Else the long wall with the name plate grooves (back left, reaches over the middle)."""
     c = HALF - WALL - .1
-    if clamp: w = SWAP(wall_body(W_SPLIT + .1, c, WE_TABS, WE_WEDGE, WE_PADS)).union(box(-72, -57, -HALF + WALL + .1, -HALF + 9, 8, DECK_U))   # lip behind the long wall
-    else: w = SWAP(wall_body(-W_SPLIT + .1, c, WN_TABS, WN_WEDGE, WN_PADS))
+    if clamp: w = wall_body(W_SPLIT + .1, c, WE_TABS, WE_WEDGE, WE_PADS).union(joint_pad(W_SPLIT + .1, W_SPLIT + 9)).union(joint_tab(W_SPLIT + .1, -1))
+    else: w = wall_body(-W_SPLIT + .1, c, WN_TABS, WN_WEDGE, WN_PADS).union(joint_pad(-W_SPLIT + .1, -W_SPLIT + 9)).cut(joint_tab(-W_SPLIT, 1, KEY_GAP))
+    w = SWAP(w.union(joint_pad(WJ_C - 9, WJ_C - .1)).union(joint_tab(WJ_C - .1, 1)))
     tools = end_grooves(clamp)
     if not clamp: tools.append(WP("XZ", origin=(44, -HALF + 10, 45)).polyline([(-10, 0), (0, 10), (10, 0), (0, -10)]).close().extrude(20))   # cable exit
     w = cut_all(w, tools)
