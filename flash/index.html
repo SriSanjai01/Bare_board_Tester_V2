@@ -53,7 +53,7 @@ input[type=number]{height:36px;width:80px;padding:0 8px;border:1px solid var(--l
 <div class="row" style="margin-top:12px"><label class="soft">Width <input type="number" id="w" value="100" min="60" max="160"></label><label class="soft">Depth <input type="number" id="h" value="100" min="60" max="160"></label><button class="btn" id="open">Open the clamp</button><span class="faint">Close and the full set-up are on the dashboard.</span></div></div>
 <p class="faint">Nothing on this page sends a board coordinate. Arm moves and the set-up steps are on the dashboard, where the firmware checks every limit.</p>
 </main>
-<script src="../shared/link.js"></script>
+<script src="../shared/link.js?v=4"></script>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -78,7 +78,7 @@ $('go').onclick = async () => {
   check('Probe heights saved.')(s.up[0] && s.up[1] && s.down[0] && s.down[1] ? true : null, s.heights ? '' : '– not yet: set them on the dashboard (Set-up).');
   check('Both arms calibrated with the cross sheet.')(s.calibrated[0] && s.calibrated[1] ? true : null, s.calibrated[0] && s.calibrated[1] ? `– worst miss ${Math.max(...s.fit).toFixed(1)}°.` : '– not yet: Calibrate on the dashboard.');
   const t = check('Probe wires: the tips are apart now, so the tester must read “not connected”.');
-  try { const d = await Link.cmd({ do: 'touch' }); t(d.connected === false, d.connected ? '– it reads connected: check the probe wires for a short, or keep the tips apart.' : ''); } catch (e) { t(false, '– no answer.'); }
+  try { const d = await Link.cmd({ do: 'touch' }); if (d.error) t(null, '– not yet: the tester checks the probe wires after the set-up (Set-up on the dashboard).'); else t(d.connected === false, d.connected ? '– it reads connected: check the probe wires for a short, or keep the tips apart.' : ''); } catch (e) { t(false, '– no answer.'); }
   $('log').textContent = Link.log.join('\n').replace(/Password:.*$/m, 'Password:   (hidden here)') || '–';
 };
 $('disc').onclick = () => Link.close();
