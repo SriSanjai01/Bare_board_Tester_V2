@@ -8,13 +8,13 @@ Runs the **real firmware** (compiled for a RISC-V emulator) inside a **simulated
 - a board with hidden opens and shorts
 - the four AS5600 angle sensors (each with its own magnet error and noise) behind the I2C multiplexer, and the two probe touch sensors
 
-A simulated person does the set-up (probe heights, touch measuring, 5 crosses per arm, clamp trims at 100 and 160 mm), then 21 scenarios run:
+A simulated person does the set-up (probe heights, touch measuring, 5 crosses per arm, clamp trims at 100 and 160 mm), then 20 scenarios run:
 dirty probe tip, noise on the sense wire, touching probe wires, a weak supply, worn servos, a board put in turned,
 a horn that slipped while off (Relearn) or during a test, a screwdriver in the way of an arm, a clamp gear one tooth off,
 pads at the edge, pads beside the middle line, a 160 mm board, a board bigger or smaller than loaded,
 a sticking probe, an unplugged or shorted touch sensor, an unplugged angle sensor.
 
-Last run: all 21 pass. A blocked arm is stopped after about 0.2 s of pushing; needles land within 0.6 mm of the pad centre.
+Last run (2026-12-22): all 20 pass. A blocked arm is stopped after about 0.2 s of pushing; needles land within 0.6 mm of the pad centre.
 
 This is a simulation. It does not replace testing on the real machine.
 

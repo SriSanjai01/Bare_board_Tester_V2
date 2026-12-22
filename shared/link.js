@@ -1,7 +1,7 @@
 // Talks to the V2 tester over the USB cable (Web Serial, Chrome or Edge on a computer), or to a pretend tester (demo).
 // The firmware answers the same requests as over its own Wi-Fi: one line "<id> <path> [data]" in, one line "@<id> <code> <json>" out.
 const Link = (() => {
-  let port = null, writer = null, mode = 'none', next = 1, buf = '', log = [];
+  let port = null, writer = null, reader = null, mode = 'none', next = 1, buf = '', log = [], hello = null, opening = null;
   const waiting = new Map(), listeners = new Set();
   const tell = () => listeners.forEach(f => f(mode));
   async function readLoop(reader) {
@@ -20,7 +20,7 @@ const Link = (() => {
         }
       }
     } catch (e) { /* unplugged */ }
-    if (mode === 'usb') { mode = 'none'; port = null; tell(); }
+    if (mode === 'usb') await close();   // unplugged: let go of the port so it can be opened again
   }
   function ask(path, data, ms = 4000) {
     if (mode !== 'usb') return Promise.reject(new Error('not connected'));
@@ -31,30 +31,42 @@ const Link = (() => {
       writer.write(new TextEncoder().encode(line)).catch(no);
     });
   }
-  async function open(p) {
-    port = p;
+  // One open at a time. A port this page still holds is let go first, so it is never opened twice.
+  function open(p) {
+    if (mode === 'usb' && port === p && hello) return Promise.resolve(hello);
+    if (!opening) opening = doOpen(p).finally(() => { opening = null; });
+    return opening;
+  }
+  async function doOpen(p) {
+    if (port) await close();
+    if (p.readable || p.writable) { try { await p.close(); } catch (e) {} }
+    port = p; buf = '';
     await port.open({ baudRate: 115200, bufferSize: 65536 });
     try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
-    writer = port.writable.getWriter();
-    mode = 'usb'; readLoop(port.readable.getReader());
+    writer = port.writable.getWriter(); reader = port.readable.getReader();
+    mode = 'usb'; readLoop(reader);
     for (let k = 0; k < 16; k++) {   // the ESP32 may restart when the port opens: wait for it
-      try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { tell(); return r.d; } } catch (e) {}
+      try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { hello = r.d; tell(); return r.d; } } catch (e) {}
     }
     await close();
     throw new Error('The board answered nothing. Is the V2 firmware on it? Flash it on the Flash & test page.');
   }
+  // Stops reading and writing first: a port that is still being read cannot be closed.
   async function close() {
-    mode = 'none';
-    try { writer && writer.releaseLock(); } catch (e) {}
-    try { port && await port.close(); } catch (e) {}
-    port = null; tell();
+    mode = 'none'; hello = null;
+    const p = port, r = reader, w = writer; port = null; reader = null; writer = null;
+    for (const [, x] of waiting) x.no(new Error('disconnected')); waiting.clear();
+    if (r) { try { await r.cancel(); } catch (e) {} try { r.releaseLock(); } catch (e) {} }
+    if (w) { try { w.releaseLock(); } catch (e) {} }
+    if (p) { try { await p.close(); } catch (e) {} }
+    tell();
   }
   return {
     supported: 'serial' in navigator,
     get mode() { return mode; }, log,
     on(f) { listeners.add(f); },
-    async connect() { if (!this.supported) throw new Error('Use Chrome or Edge on a computer: only they can open a USB port.'); return open(await navigator.serial.requestPort()); },
-    async reconnect() { if (!this.supported) return null; const ps = await navigator.serial.getPorts(); for (const p of ps) { try { return await open(p); } catch (e) {} } return null; },
+    async connect() { if (!this.supported) throw new Error('Use Chrome or Edge on a computer: only they can open a USB port.'); if (opening) { try { return await opening; } catch (e) {} } if (mode === 'usb' && hello) return hello; return open(await navigator.serial.requestPort()); },
+    async reconnect() { if (!this.supported) return null; if (opening) return opening.catch(() => null); const ps = await navigator.serial.getPorts(); for (const p of ps) { try { return await open(p); } catch (e) {} } return null; },
     close,
     demo(on) { if (mode === 'usb') return; mode = on ? 'demo' : 'none'; if (on) Demo.reset(); tell(); },
     async status() { if (mode === 'demo') return Demo.status(); return (await ask('/status')).d; },
