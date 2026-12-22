@@ -56,7 +56,7 @@ let explode = 0, mixer = null, action = null, captions = [], playing = false, du
 
 const ld = new THREE.GLTFLoader();
 const get = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.arrayBuffer(); });
-Promise.all([get('model.glb'), get('test.glb')]).then(([m, t]) => {
+Promise.all([get('model.glb?v=6'), get('test.glb?v=6')]).then(([m, t]) => {
   ld.parse(m, '', gltf => {
     const root = gltf.scene;
     for (const node of [...root.children[0].children]) {

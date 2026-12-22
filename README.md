@@ -212,7 +212,7 @@ centre. That is a simulation: the real accuracy is not measured yet. Start with 
 
 ### The dashboard
 
-**[Open the dashboard on the website](https://srisanjai01.github.io/Bare_board_Tester_V2/#dashboard)**: press **Try the demo**, then **Load the example board**, to try it without the tester. With the tester plugged in by USB, press **Connect by USB** (Chrome or Edge on a computer). Dark and light theme. The red EMERGENCY STOP (or the Esc key) stops every motor.
+**[Open the dashboard on the website](https://srisanjai01.github.io/Bare_board_Tester_V2/#dashboard)**: press **Try the demo**, then **Start test** (an example board is loaded for you), to try it without the tester. With the tester plugged in by USB, press **Connect by USB** (Chrome or Edge on a computer). Dark and light theme. The red EMERGENCY STOP (or the Esc key) stops every motor.
 
 | Live test | Board files | Results |
 |---|---|---|

@@ -1,7 +1,7 @@
 // Talks to the V2 tester over the USB cable (Web Serial, Chrome or Edge on a computer), or to a pretend tester (demo).
 // The firmware answers the same requests as over its own Wi-Fi: one line "<id> <path> [data]" in, one line "@<id> <code> <json>" out.
 const Link = (() => {
-  let port = null, writer = null, reader = null, mode = 'none', next = 1, buf = '', log = [], hello = null, opening = null;
+  let port = null, writer = null, reader = null, mode = 'none', next = 1, buf = '', log = [], hello = null, opening = null, gen = 0;
   const waiting = new Map(), listeners = new Set();
   const tell = () => listeners.forEach(f => f(mode));
   // The site's tabs are separate pages, and only one can hold the USB port. The page that wants it asks the others to let go.
@@ -59,17 +59,23 @@ const Link = (() => {
   }
   async function doOpen(p) {
     if (port) await close();
+    const g = ++gen, stopped = () => { if (g !== gen) throw Object.assign(new Error('Stopped.'), { name: 'AbortError' }); };   // close() was called meanwhile, for example to start the demo
     if (await freeOthers() === 'busy') throw new Error('The tester is running a test or a move in another tab of this site. Wait until it has finished, then try again.');
+    stopped();
     if (p.readable || p.writable) { try { await p.close(); } catch (e) {} }
+    stopped();
     port = p; buf = '';
     try { await port.open({ baudRate: 115200, bufferSize: 65536 }); }
-    catch (e) { port = null; throw new Error(/already open|Failed to open/i.test(e.message) ? 'The COM port is busy: another program has it open. Close the Arduino IDE Serial Monitor (and any other tab of this site), then press Connect again.' : e.message); }
+    catch (e) { stopped(); port = null; throw new Error(/already open|Failed to open/i.test(e.message) ? 'The COM port is busy: another program has it open. Close the Arduino IDE Serial Monitor (and any other tab of this site), then press Connect again.' : e.message); }
+    if (g !== gen) { try { await p.close(); } catch (e) {} stopped(); }
     const seen = log.length;
     try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    stopped();
     writer = port.writable.getWriter(); reader = port.readable.getReader();
     mode = 'usb'; readLoop(reader);
     for (let k = 0; k < 16; k++) {   // the ESP32 may restart when the port opens: wait for it
       try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { hello = r.d; tell(); return r.d; } } catch (e) {}
+      stopped();
     }
     const said = log.slice(seen).filter(l => /[a-z]{3}/i.test(l)).slice(-2).join(' | ').slice(0, 160);
     await close();
@@ -79,7 +85,7 @@ const Link = (() => {
   }
   // Stops reading and writing first: a port that is still being read cannot be closed.
   async function close() {
-    mode = 'none'; hello = null; busy = false;
+    gen++; mode = 'none'; hello = null; busy = false;
     const p = port, r = reader, w = writer; port = null; reader = null; writer = null;
     for (const [, x] of waiting) x.no(new Error('disconnected')); waiting.clear();
     if (r) { try { await r.cancel(); } catch (e) {} try { r.releaseLock(); } catch (e) {} }
@@ -94,7 +100,7 @@ const Link = (() => {
     async connect() { if (!this.supported) throw new Error('Use Chrome or Edge on a computer: only they can open a USB port.'); if (opening) { try { return await opening; } catch (e) {} } if (mode === 'usb' && hello) return hello; return open(await navigator.serial.requestPort()); },
     async reconnect() { if (!this.supported) return null; if (opening) return opening.catch(() => null); const ps = await navigator.serial.getPorts(); for (const p of ps) { try { return await open(p); } catch (e) {} } return null; },
     close,
-    demo(on) { if (mode === 'usb') return; mode = on ? 'demo' : 'none'; if (on) Demo.reset(); tell(); },
+    demo(on) { if (opening) close(); else if (mode === 'usb') return; mode = on ? 'demo' : 'none'; if (on) Demo.reset(); tell(); },
     async status() { if (mode === 'demo') return Demo.status(); const d = (await ask('/status')).d; busy = !!d.busy; return d; },
     freeOthers,
     async results(from) { if (mode === 'demo') return Demo.results(from); return (await ask('/results', from)).d; },
@@ -108,7 +114,7 @@ const Demo = (() => {
   const fresh = () => ({ busy: false, armsOn: true, heights: true, ready: true, clamp: 'open', probes: 'up', armDir: 0, clampDir: 0, trim: [0, 0, 0, 0],
     up: [true, true], down: [true, true], liftOn: [true, true], tip: [[0, 0], [0, 0]], fit: [0.6, 0.7], calibrated: [true, true], touchRef: [true, true], touch: [false, false], sensors: true, raw: [212.4, 97.1, 33.8, 281.5], sensorFit: [0.1, 0.1],
     cross: [[true, true, true, true, true], [true, true, true, true, true]], us: [1500, 1500, 1500, 1500, 1200, 1200, 1500, 1500, 1500, 1500], done: 0, total: 0, current: -1 });
-  function reset() { S = fresh(); tests = []; pads = []; job = null; }
+  function reset() { if (job) clearInterval(job); S = fresh(); tests = []; pads = []; job = null; }
   function plan(all) {
     const by = new Map(); pads.forEach((p, i) => { if (!by.has(p[2])) by.set(p[2], []); by.get(p[2]).push(i); });
     const T = [], g = [...by.values()];
