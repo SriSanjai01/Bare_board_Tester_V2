@@ -6,8 +6,22 @@ get = async function (p) {
   if (m) return Link.results(+m[1]);
   throw new Error('unknown ' + p);
 };
+// The tester's refusals in plain words, with where to go next
+const WHY = {
+  'finish the set-up first': 'Locked until the set-up is finished, so the arms never move before they are calibrated. Do Set-up (probe heights, touch sensors) and Calibrate (crosses) on the left first. This needs the built machine with its motors and sensors connected.',
+  'switch the arms on first': 'Switch the arms on first (Calibrate page).',
+  'close the clamp first': 'Close the clamp on the board first.',
+  'read a board first': 'Load a board first (Board files on the left).',
+};
+function toast(t) {   // the reason, in view wherever the page is scrolled
+  let b = document.getElementById('why');
+  if (!b) { b = document.createElement('div'); b.id = 'why'; b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(680px,92vw);background:var(--s1,#1b1c20);color:var(--errT,#f08a8a);border:1px solid currentColor;border-radius:10px;padding:10px 14px;z-index:99;box-shadow:0 6px 24px #0008;font-size:14px;line-height:1.4';
+    document.body.append(b); }
+  b.textContent = t; b.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => b.hidden = true, 9000);
+}
 cmd = async function (o) {
-  try { const d = await Link.cmd(o); note = d.error || ''; if (note) say(note, 1); return d; }
+  try { const d = await Link.cmd(o); note = d.error || ''; if (note) { const w = WHY[note] || note.charAt(0).toUpperCase() + note.slice(1) + '.'; say(w, 1); toast(w); } return d; }
   catch (e) { note = ''; say(OFFLINE, 1); return { error: 'lost' }; }
 };
 (function bar() {

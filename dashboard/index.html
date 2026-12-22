@@ -144,7 +144,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <div class="card"><header><h2>Accuracy</h2></header><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b id="acc0">–</b><span>Left arm, worst miss</span></div><div class="stat"><b id="acc1">–</b><span>Right arm, worst miss</span></div></div><p class="faint mt">The board test is refused until both arms are calibrated.</p></div></div></section>
 </main></div>
 <div class="tip" id="tip"></div>
-<script src="board.js?v=4"></script><script src="../shared/link.js?v=4"></script>
+<script src="board.js?v=5"></script><script src="../shared/link.js?v=5"></script>
 <script>
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 let S={},cross=0,note='',running=false,B=null,CO=null,P=[],R=[],W=0,H=0,TURN=0,filt='all',t0=0;
@@ -275,4 +275,4 @@ all('main button').forEach(b=>{if(b!=c&&!b.classList.contains('chip')&&b.id!='cs
 if(P.length&&W&&(running||S.done>R.length)){let r=[];do{r=(await get('/results?from='+R.length)).results;R.push(...r)}while(r.length==60);renderRes();marks();if(!S.busy)running=false}
 kpis();curPair()}catch(e){pill('#pConn','off','Offline');say(OFFLINE,1)}setTimeout(poll,500)}
 drawMap();kpis();addEventListener('load',()=>restore().then(poll));   // after dash.js has put in the USB link
-</script><script src="dash.js?v=4"></script></body></html>
+</script><script src="dash.js?v=5"></script></body></html>
