@@ -187,6 +187,7 @@ function show() {
   const frame = document.getElementById('v-' + id).querySelector('iframe');
   document.getElementById('foot').hidden = !!frame;
   if (frame && !frame.src) frame.src = frame.dataset.src;
+  else if (frame) frame.contentWindow.postMessage({ v2usb: 'shown' }, location.origin);   // its page takes the USB port if it is free
   if (id === 'code' && !open) read(FILES[0]);
   document.title = (id === 'home' ? '' : tabs.find(a => a.hash === '#' + id).textContent.replace('&amp;', '&') + ' | ') + 'Bare Board Tester V2';
   scrollTo(0, 0);

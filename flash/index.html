@@ -93,7 +93,7 @@ $('motors').onclick = async e => {
 $('touch').onclick = async () => { const d = await Link.cmd({ do: 'touch' }); $('touchOut').textContent = d.error || (d.connected ? 'Connected: the tips touch, the probe wires work.' : 'Not connected.'); };
 $('open').onclick = async () => { const d = await Link.cmd({ do: 'open', w: +$('w').value, h: +$('h').value }); if (d.error) alert(d.error); };
 setInterval(async () => { if (Link.mode !== 'usb') return; try { const s = await Link.status(); s.us.forEach((u, i) => $('u' + i).textContent = u ? u + ' µs' : 'off'); } catch (e) {} }, 700);
-document.querySelector('esp-web-install-button').addEventListener('click', () => Link.close(), true);   // the flasher needs the port to itself
+document.querySelector('esp-web-install-button').addEventListener('click', () => { Link.close(); Link.freeOthers(); }, true);   // the flasher needs the port to itself
 </script>
 </body>
 </html>

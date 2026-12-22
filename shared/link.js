@@ -4,6 +4,26 @@ const Link = (() => {
   let port = null, writer = null, reader = null, mode = 'none', next = 1, buf = '', log = [], hello = null, opening = null;
   const waiting = new Map(), listeners = new Set();
   const tell = () => listeners.forEach(f => f(mode));
+  // The site's tabs are separate pages, and only one can hold the USB port. The page that wants it asks the others to let go.
+  // One that is running a test or a move keeps it: opening the port can restart the ESP32.
+  let busy = false;
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('v2-usb') : null;
+  if (bc) bc.onmessage = async e => {
+    if (e.data !== 'take' || mode !== 'usb') return;
+    if (busy) { bc.postMessage('busy'); return; }
+    await close(); bc.postMessage('freed');
+  };
+  function freeOthers() {
+    if (!bc) return Promise.resolve('free');
+    return new Promise(done => {
+      let t = setTimeout(() => end('free'), 300);
+      const h = e => { if (e.data === 'busy') end('busy'); else if (e.data === 'freed') { clearTimeout(t); t = setTimeout(() => end('free'), 150); } };
+      function end(v) { clearTimeout(t); bc.removeEventListener('message', h); done(v); }
+      bc.addEventListener('message', h); bc.postMessage('take');
+    });
+  }
+  // the main page says when this page's tab is shown: take the port if it is free
+  if (typeof addEventListener === 'function') addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.v2usb === 'shown' && mode === 'none' && 'serial' in navigator) Link.reconnect(); });
   async function readLoop(reader) {
     const dec = new TextDecoder();
     try {
@@ -39,21 +59,27 @@ const Link = (() => {
   }
   async function doOpen(p) {
     if (port) await close();
+    if (await freeOthers() === 'busy') throw new Error('The tester is running a test or a move in another tab of this site. Wait until it has finished, then try again.');
     if (p.readable || p.writable) { try { await p.close(); } catch (e) {} }
     port = p; buf = '';
-    await port.open({ baudRate: 115200, bufferSize: 65536 });
+    try { await port.open({ baudRate: 115200, bufferSize: 65536 }); }
+    catch (e) { port = null; throw new Error(/already open|Failed to open/i.test(e.message) ? 'The COM port is busy: another program has it open. Close the Arduino IDE Serial Monitor (and any other tab of this site), then press Connect again.' : e.message); }
+    const seen = log.length;
     try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
     writer = port.writable.getWriter(); reader = port.readable.getReader();
     mode = 'usb'; readLoop(reader);
     for (let k = 0; k < 16; k++) {   // the ESP32 may restart when the port opens: wait for it
       try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { hello = r.d; tell(); return r.d; } } catch (e) {}
     }
+    const said = log.slice(seen).filter(l => /[a-z]{3}/i.test(l)).slice(-2).join(' | ').slice(0, 160);
     await close();
-    throw new Error('The board answered nothing. Is the V2 firmware on it? Flash it on the Flash & test page.');
+    throw new Error(said
+      ? 'The ESP32 is running, but not the V2 firmware (it printed: \u201c' + said + '\u201d). Flash the V2 firmware on the Flash & test page, then press Connect again.'
+      : 'The ESP32 did not answer. Flash the V2 firmware on the Flash & test page first. If it is already flashed, press the EN button on the ESP32, wait 3 seconds and press Connect again.');
   }
   // Stops reading and writing first: a port that is still being read cannot be closed.
   async function close() {
-    mode = 'none'; hello = null;
+    mode = 'none'; hello = null; busy = false;
     const p = port, r = reader, w = writer; port = null; reader = null; writer = null;
     for (const [, x] of waiting) x.no(new Error('disconnected')); waiting.clear();
     if (r) { try { await r.cancel(); } catch (e) {} try { r.releaseLock(); } catch (e) {} }
@@ -69,7 +95,8 @@ const Link = (() => {
     async reconnect() { if (!this.supported) return null; if (opening) return opening.catch(() => null); const ps = await navigator.serial.getPorts(); for (const p of ps) { try { return await open(p); } catch (e) {} } return null; },
     close,
     demo(on) { if (mode === 'usb') return; mode = on ? 'demo' : 'none'; if (on) Demo.reset(); tell(); },
-    async status() { if (mode === 'demo') return Demo.status(); return (await ask('/status')).d; },
+    async status() { if (mode === 'demo') return Demo.status(); const d = (await ask('/status')).d; busy = !!d.busy; return d; },
+    freeOthers,
     async results(from) { if (mode === 'demo') return Demo.results(from); return (await ask('/results', from)).d; },
     async cmd(o) { if (mode === 'demo') return Demo.cmd(o); return (await ask('/cmd', JSON.stringify(o), 8000)).d; },
   };

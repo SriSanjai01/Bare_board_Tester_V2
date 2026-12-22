@@ -27,7 +27,10 @@ cmd = async function (o) {
     document.getElementById('lbSample').hidden = mode === 'none';
   }
   Link.on(show); show(Link.mode);
-  document.getElementById('lbUsb').onclick = async () => { try { await Link.connect(); } catch (e) { say(e.message, 1); } };
+  const OFF = OFFLINE;
+  Link.on(m => { if (m !== 'none') OFFLINE = OFF; });
+  // the page asks for the status twice a second and would write over the reason: keep the reason as its offline message
+  document.getElementById('lbUsb').onclick = async () => { try { await Link.connect(); OFFLINE = OFF; } catch (e) { if (e.name === 'NotFoundError') return; OFFLINE = 'Not connected: ' + e.message; say(OFFLINE, 1); } };
   document.getElementById('lbDemo').onclick = () => Link.demo(true);
   document.getElementById('lbOff').onclick = () => Link.mode === 'demo' ? Link.demo(false) : Link.close();
   document.getElementById('lbSample').onclick = async () => {
