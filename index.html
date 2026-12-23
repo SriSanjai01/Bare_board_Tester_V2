@@ -34,7 +34,7 @@ nav a:hover{color:var(--ink);background:var(--s2)}nav a[aria-current]{color:var(
 section{padding:56px 0;border-bottom:1px solid var(--line)}
 h2{font-size:26px;line-height:1.2;margin:0 0 16px;letter-spacing:-.015em;font-weight:700}h3{margin:0 0 4px;font-size:17px;font-weight:650}
 .eyebrow{font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--faint);font-weight:650;margin:0 0 8px}
-.try{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.try{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .try a{display:block;background:var(--s1);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:var(--ink);text-decoration:none;transition:border-color .15s,transform .15s}
 .try a:hover{border-color:var(--acc);transform:translateY(-2px)}.try img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#17181b;border-bottom:1px solid var(--line)}
 .try div{padding:14px 16px 16px}.try h3:after{content:" →";color:var(--acc)}.try span{color:var(--soft);font-size:14.5px}
@@ -61,7 +61,7 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
 </style>
 </head>
 <body>
-<nav aria-label="Sections"><a class="mark" href="#home" aria-label="Bare Board Tester V2, overview"><i>BT</i><span>Bare Board Tester V2</span></a><a href="#home">Overview</a><a href="#model">3D model</a><a href="#dashboard">Dashboard</a><a href="#flash">Flash &amp; test</a><a href="#build">Print &amp; build</a><a href="#wiring">Wiring</a><a href="#code">Code</a></nav>
+<nav aria-label="Sections"><a class="mark" href="#home" aria-label="Bare Board Tester V2, overview"><i>BT</i><span>Bare Board Tester V2</span></a><a href="#home">Overview</a><a href="#model">3D model</a><a href="#dashboard">Dashboard</a><a href="#flash">Flash &amp; test</a><a href="#build">Print &amp; build</a><a href="#assembly">Assembly</a><a href="#wiring">Wiring</a><a href="#code">Code</a></nav>
 
 <div class="view" id="v-home">
 <header class="hero"><div class="grid">
@@ -82,6 +82,8 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
   <a href="#model"><img src="Images/preview_top.png" alt="The V2 model from above" loading="lazy"><div><h3>Interactive 3D model</h3><span>Turn the machine, play a board test, spread its 166 parts and click a part to see what it does. Works on phones too.</span></div></a>
   <a href="#dashboard"><img src="Images/dashboard_live.jpg" alt="The V2 dashboard during a test" loading="lazy"><div><h3>Dashboard</h3><span>The tester's own page. Plug the tester in by USB, or press “Try the demo” to watch a pretend test with no hardware.</span></div></a>
   <a href="#flash"><img src="Images/preview_esp32_holder.png" alt="The ESP32 in its printed holder" loading="lazy"><div><h3>Flash &amp; test</h3><span>Put the firmware on the ESP32 from the browser, then check the motors and the probe wires over the same USB cable. Chrome or Edge on a computer.</span></div></a>
+  <a href="#build"><img src="Images/base_steps.png" alt="The printed base in four steps" loading="lazy"><div><h3>Print &amp; build</h3><span>The 38 print files with their settings, the shopping list, all pins, and the order in which to do things.</span></div></a>
+  <a href="#assembly"><img src="Images/assembly_card.jpg" alt="A probe head slides into the arm" loading="lazy"><div><h3>Assembly in 3D</h3><span>What goes into what: push each part into its place with the mouse or a finger, cut the joint open, or watch the whole build.</span></div></a>
   <a href="#wiring"><img src="Images/wiring_card.jpg" alt="The breadboard plan with one wire marked" loading="lazy"><div><h3>Wiring, step by step</h3><span>All 84 wires, one after the other: on a breadboard plan and in the 3D model, with boxes to tick. Later the same on your own circuit board.</span></div></a>
  </div>
 </div></section>
@@ -102,6 +104,7 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
   <h2>Where it stands</h2>
   <dl>
    <div><dt>All 166 parts, joints and clearances</dt><dd class="yes">Checked in CAD</dd></div>
+   <div><dt>Every part can be put in, step by step</dt><dd class="yes">Checked in CAD</dd></div>
    <div><dt>Every part fits a 200 mm print bed</dt><dd class="yes">Checked in CAD</dd></div>
    <div><dt>Joints fit when the printer is 0.3 mm off</dt><dd class="yes">Checked in CAD</dd></div>
    <div><dt>Firmware: arm moves, clamp, test plan, faults</dt><dd class="yes">Checked in a simulation</dd></div>
@@ -132,10 +135,12 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
 
 <section class="view full" id="v-flash" hidden><iframe data-src="flash/?v=7" title="Flash and test" allow="serial"></iframe></section>
 
+<section class="view full" id="v-assembly" hidden><iframe data-src="assembly/?v=7" title="Assembly, step by step in 3D"></iframe></section>
+
 <section class="view full" id="v-wiring" hidden><iframe data-src="wiring/?v=7" title="Wiring, step by step"></iframe></section>
 
 <section class="view" id="v-build" hidden><div class="in">
- <p><b>The order:</b> print and put together (this page), then the <a href="#wiring">wiring</a>, then <a href="#flash">flash the ESP32</a>, then set it up once in the <a href="#dashboard">dashboard</a>. After that: connect the USB cable, load a board, press Start.</p>
+ <p><b>The order:</b> print (this page), <a href="#flash">flash the ESP32</a> (it centres the motors while you build), <a href="#assembly">put it together</a>, then the <a href="#wiring">wiring</a>, then set it up once in the <a href="#dashboard">dashboard</a>. After that: connect the USB cable, load a board, press Start.</p>
  <h2>Print</h2>
  <p>38 files, 106 pieces, about 2.7 kg of PLA. Filament of 1.75 mm and of 2.85 mm both work: only set the right diameter in the slicer. 0.4 mm nozzle, 0.2 mm layers, 4 walls, 35 % infill (100 % for cranks, gears and pins), no support. Every file is the right way up, in millimetres. A 200 mm bed is enough.</p>
  <p>The joints are made for printers that are up to 0.3 mm off: every joint has 0.3 mm of room on each side, and thin ridges fill that room. So the parts go together and still sit firmly.</p>

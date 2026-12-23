@@ -5,7 +5,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 
 > **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
 
-**Website:** https://srisanjai01.github.io/Bare_board_Tester_V2/ : the 3D model, the dashboard (with a demo), a page that flashes the firmware over USB and a page that shows every wire step by step.
+**Website:** https://srisanjai01.github.io/Bare_board_Tester_V2/ : the 3D model, the dashboard (with a demo), a page that flashes the firmware over USB, a page that puts the machine together in 3D and a page that shows every wire step by step.
 
 ![V2 model](Images/preview.png)
 
@@ -122,6 +122,12 @@ The touch sensor reads HIGH when the beam is blocked, i.e. when the needle has l
 Power the motors from the 5 V supply, never from the ESP32. Join both GNDs. Put the capacitor across the motor supply.
 
 ## 4. Assemble
+
+**Step by step in 3D:** the [assembly page](https://srisanjai01.github.io/Bare_board_Tester_V2/#assembly) shows what goes into what, in 24 steps. Push each part into its place with the mouse or a finger, look through the parts, cut a joint open, or watch the whole build. It also finds the place of a part you have in your hand.
+
+[![The assembly page](Images/assembly_page.jpg)](https://srisanjai01.github.io/Bare_board_Tester_V2/#assembly)
+
+All 166 parts were pushed along these ways in CAD, and none touched another. The machine itself is not built yet.
 
 ![Base in four steps](Images/base_steps.png)
 
