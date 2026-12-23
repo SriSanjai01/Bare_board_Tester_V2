@@ -2,7 +2,7 @@
 // The firmware runs unchanged in the emulator; the machine around it is world.js.
 // The "person" in here uses only what a careful person could see: where a tip is over a cross, how high a needle is.
 
-export const CROSS = [[-45, -45], [-70, -70], [-70, 40], [40, -70], [-20, -20]];
+export const CROSS = [[-45, -45], [-70, -70], [-70, 60], [60, -70], [-20, -20]];
 
 export function client(base = '') {
   const J = async (p, o) => { const r = await fetch(base + p, o); const t = await r.text(); try { return JSON.parse(t); } catch { return { raw: t, code: r.status }; } };
@@ -38,6 +38,7 @@ const flipP = p => [-p[0], -p[1]];
 
 // ---------- the set-up, as a careful person does it ----------
 export async function setup(c, say) {
+  const downAt = [0, 0];
   for (const side of [0, 1]) {
     const name = side ? 'right' : 'left';
     await c.do({ do: 'lift', side, x: 1 });
@@ -49,11 +50,20 @@ export async function setup(c, say) {
       const deg = Math.max(-5, Math.min(5, Math.round((v + 1.5) / 0.1396 * 2) / 2 || (v > -1.5 ? 0.5 : -0.5)));
       await c.do({ do: 'lift', side, x: deg });
     }
-    r = await c.cmd({ do: 'savedown', side }); if (!r.ok) throw new Error(r.error);
+    r = await c.cmd({ do: 'savedown', side }); if (!r.ok) throw new Error(r.error); downAt[side] = await h();
     for (let i = 0; i < 30 && await h() < 8; i++) await c.do({ do: 'lift', side, x: -5 });
     say(`${name} probe heights saved (needle ${(await h()).toFixed(1)} mm up)`);
   }
-  for (const side of [0, 1]) await c.do({ do: 'touchref', side });   // the touch sensors learn where the board is
+  for (const side of [0, 1]) for (let i = 0; ; i++) {   // the touch sensors learn where the board is
+    const s = await c.do({ do: 'touchref', side }); if (!s.error) break;
+    const lower = /set it lower/.test(s.error), higher = /set it higher/.test(s.error);
+    if (i === 4 || !(lower || higher)) throw new Error(`touch ${side ? 'right' : 'left'}: ${s.error}`);
+    const h = async () => (await c.world()).needle[side].h;   // the person does what it says: down again, a little lower or higher, saved
+    for (let k = 0; k < 60 && await h() > downAt[side] + 0.05; k++) await c.do({ do: 'lift', side, x: Math.max(0.5, Math.min(5, Math.round((await h() - downAt[side]) / 0.1396 * 2) / 2)) });
+    await c.do({ do: 'lift', side, x: lower ? 2 : -2 }); downAt[side] = await h();
+    const r = await c.cmd({ do: 'savedown', side }); if (!r.ok) throw new Error(r.error);
+    say(`${side ? 'right' : 'left'} probe: "${s.error}", done`);
+  }
   { const s = await c.status(); if (s.error) throw new Error('touch: ' + s.error); }
   say('touch sensors: board height measured under both probes');
   await c.do({ do: 'armson' });
@@ -97,9 +107,10 @@ export async function setup(c, say) {
 
 export async function closeClamp(c, w, h) {
   for (let i = 0; i < 5; i++) { const s = await c.status(); if (s.clamp === 'open') break; await c.do({ do: 'open', w, h }); }
-  await c.post('speed', { speed: 1 });   // the page sends 'keep' every 300 ms of real time: keep that honest
+  const fast = c.clampSpeed || 1;   // the page sends 'keep' every 300 ms of real time: 1 keeps that honest
+  await c.post('speed', { speed: fast });
   const r = await c.cmd({ do: 'close', w, h }); if (!r.ok) throw new Error('close: ' + r.error);
-  for (let i = 0; i < 200; i++) { await c.cmd({ do: 'keep' }); await new Promise(r => setTimeout(r, 120)); const s = await c.status(); if (globalThis.process?.env?.DEBUG) console.log('    keep', i, s.busy, s.clamp, s.us.slice(6), s.error || ''); if (!s.busy) break; }
+  for (let i = 0; i < 200; i++) { await c.cmd({ do: 'keep' }); await new Promise(r => setTimeout(r, 120 / fast)); const s = await c.status(); if (globalThis.process?.env?.DEBUG) console.log('    keep', i, s.busy, s.clamp, s.us.slice(6), s.error || ''); if (!s.busy) break; }
   await c.post('speed', { speed: c.speed });
   await c.cmd({ do: 'release' });
   const s = await c.idle();
@@ -110,14 +121,33 @@ export async function closeClamp(c, w, h) {
 // ---------- boards ----------
 export function kicadBoard(b) {   // reader output -> pads [x, y, net]
   const nets = []; b.pads.forEach(p => { if (!nets.includes(p.net)) nets.push(p.net); });
-  return { w: b.w, h: b.h, pads: b.pads.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), nets.indexOf(p.net)]), names: b.pads.map(p => p.name), nets };
+  return { w: b.w, h: b.h, pads: b.pads.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), nets.indexOf(p.net), ...(p.copper ? [p.copper, p.hole || null] : [])]), names: b.pads.map(p => p.name), nets, ...(b.eye ? { eye: 1, eyePads: b.eyePads, outline: b.outline } : {}) };
+}
+// A board without straight sides: the person sends each needle to its pad and presses the arrows until it is over the middle (seen 0.2 mm wrong)
+export async function lineUp(c, B, seed = 1) {
+  const r = rnd(seed * 77 + 5);
+  const press = v => Math.abs(v) >= 0.4 ? Math.max(-2, Math.min(2, Math.round(v * 2) / 2)) : Math.abs(v) >= 0.15 ? 0.2 * Math.sign(v) : 0;   // the arrows, 0.2 mm at the end
+  for (const k of [0, 1]) {
+    const n = B.eyePads[k], a = await c.cmd({ do: 'topad', side: k, n }); if (!a.ok) return a;
+    await c.idle(); const eye = [r() * 0.4 - 0.2, r() * 0.4 - 0.2];
+    for (let i = 0; i < 60; i++) {
+      const w = await c.world(), b = w.board, t = b.rot * Math.PI / 180, x = B.pads[n][0] - B.w / 2, y = B.pads[n][1] - B.h / 2;
+      const d = [b.cx + x * Math.cos(t) - y * Math.sin(t) - w.needle[k].x + eye[0], b.cy + x * Math.sin(t) + y * Math.cos(t) - w.needle[k].y + eye[1]], j = d.map(press);
+      if (!j[0] && !j[1]) break;
+      const q = await c.cmd({ do: 'jog', side: k, x: j[0], y: j[1] }); if (!q.ok) return q; await c.idle();
+    }
+    const h = await c.cmd({ do: 'here', side: k, n }); if (!h.ok) return h;
+  }
+  return { ok: true };
 }
 function rnd(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 // pads in pairs right next to the middle line, the hardest case for two probe heads
 export function nearLineBoard(seed, n = 40) {
   const r = rnd(seed), pads = [], tests = [];
   for (let i = 0; i < n; i++) {
-    const q = -70 + 140 * r(), a = 2 + 8 * r(), b = 2 + 8 * r(), along = (r() - 0.5) * 50;
+    const q = -70 + 140 * r(), a = 1.2 + 7 * r(), b = 1.2 + 7 * r(), way = r() < 0.5 ? -1 : 1, more = 1.5 + 20 * r() * r();
+    let along = 0; for (; along < 90; along += 0.1) if (Math.hypot(along, a + b) >= more + 24.5 + (35 + Math.max(Math.abs(q), Math.abs(q - way * along)) ** 2 / 480 - 24.5) * Math.max(0, 1 - (a + b) / 13.5)) break;   // as close as the firmware allows (arm_math.h, spare)
+    along *= way;
     const p1 = [80 + q * 0.7071 - a * 0.7071 - along * 0.7071, 80 - q * 0.7071 - a * 0.7071 + along * 0.7071];
     const p2 = [80 + q * 0.7071 + b * 0.7071, 80 - q * 0.7071 + b * 0.7071];
     if ([...p1, ...p2].some(v => v < 6 || v > 154)) continue;
@@ -135,12 +165,23 @@ export function edgeBoard() {
   return { w, h, pads, tests };
 }
 
+// pads all over the board, also in its far corners, where printing errors of the arms show most. Two or three pads per net
+export function spreadBoard(seed, w = 158, h = 158, n = 24) {
+  const r = rnd(seed * 31 + 7), pads = [], X = w / 2 - 6, Y = h / 2 - 6;
+  const put = (x, y) => { if (pads.some(p => Math.hypot(p[0] - w / 2 - x, p[1] - h / 2 - y) < 4)) return false; pads.push([+(x + w / 2).toFixed(2), +(y + h / 2).toFixed(2), Math.floor(pads.length / 2.6)]); return true; };
+  const far = [[-X, -Y], [X, Y], [-X, Y * 0.9], [X, -Y * 0.9], [-X * 0.9, Y], [X * 0.9, -Y], [-X, 0], [X, 0], [0, -Y], [0, Y]];
+  for (let i = far.length; i > 1;) { const k = Math.floor(r() * i--); [far[i], far[k]] = [far[k], far[i]]; }   // shuffled: other partners on every board
+  for (const [x, y] of far) { while (!put((2 * r() - 1) * X, (2 * r() - 1) * Y)); put(x, y); }
+  while (pads.length < n) put((2 * r() - 1) * X, (2 * r() - 1) * Y);
+  return { w, h, pads, all: 1 };
+}
+
 // ---------- one scenario ----------
 // sc: { name, seed, board: {w,h,pads,tests?}, world: {faults, realW, dx, ...}, firmware: {turn}, before(c), during(c, s), after(c) }
 export async function runScenario(c, sc, flash, say) {
   const B = sc.board;
-  const truthBoard = { w: B.w, h: B.h, pads: B.pads, open: sc.open || [], short: sc.short || [], r: sc.r || 0.8, turn: sc.realTurn || 0, ...(sc.world || {}) };
-  await c.post('reset', { seed: sc.seed, faults: sc.faults || {}, board: truthBoard, flash });
+  const truthBoard = { w: B.w, h: B.h, pads: B.pads, open: sc.open || [], short: sc.short || [], r: sc.r || 0.8, turn: sc.realTurn || 0, outline: B.outline, ...(sc.world || {}) };
+  await c.post('reset', { seed: sc.seed, machine: c.machine, print: c.print, faults: sc.faults || {}, board: truthBoard, flash });
   await c.post('speed', { speed: c.speed });
   await new Promise(r => setTimeout(r, 50));
   const s0 = await c.status();
@@ -156,13 +197,27 @@ export async function runScenario(c, sc, flash, say) {
     const s2 = await c.status(); if (s2.error) throw new Error('relearn: ' + s2.error);
     say('relearned: the motor offsets now agree with the angle sensors');
   }
-  const load = { do: 'load', w: B.w, h: B.h, pads: B.pads, turn: sc.turn || 0 };
+  const load = { do: 'load', w: B.w, h: B.h, pads: B.pads.map(p => p.slice(0, 3)), turn: sc.turn || 0 };
   if (B.tests) load.tests = B.tests;
+  if (B.eye) load.eye = 1;
+  if (B.all) load.all = 1;
   const L = await c.cmd(load);
   if (!L.ok) throw new Error('load: ' + L.error);
   const bw = sc.turn ? B.h : B.w, bh = sc.turn ? B.w : B.h;
-  const clamp = await closeClamp(c, bw, bh);
-  const r = await c.cmd({ do: 'test' });
+  let clamp, up = null;
+  try { clamp = await closeClamp(c, bw, bh); }
+  catch (e) { if (!sc.refuseOk) throw e; say('closing the clamp said: ' + e.message); return grade(c, sc, { name: sc.name, ...out0, loaded: L, refused: e.message }); }   // found before anything can go wrong
+  if (B.eye) {
+    const early = await c.cmd({ do: 'test' }); if (early.ok) throw new Error('a test started before the board was lined up');
+    up = await lineUp(c, B, sc.seed);
+    const m = !up.ok && /lies (\d+) degrees turned to the (left|right)/.exec(up.error);
+    if (m) {   // the person does what it says: opens the clamp and turns the board back by hand, about that much
+      say('lining up said: ' + up.error); await c.do({ do: 'open', w: bw, h: bh });
+      await c.post('board', { ...truthBoard, rot: truthBoard.rot + (m[2] === 'left' ? -1 : 1) * m[1] + 1.5 }); await closeClamp(c, bw, bh); up = await lineUp(c, B, sc.seed + 1);
+    }
+    const s = await c.status(), b = (await c.world()).board; if (up.ok) say(`lined up by eye: turned ${s.turned.toFixed(2)}° (really ${b.rot.toFixed(2)}°), off the middle ${s.boardOff.map(v => v.toFixed(2)).join(' / ')} (really ${b.cx} / ${b.cy})`);
+  }
+  const r = up && !up.ok ? up : await c.cmd({ do: 'test' });
   const out = { name: sc.name, ...out0, clamp, loaded: L, refused: r.ok ? null : r.error };
   if (r.ok) {
     if (sc.during) await sc.during(c, say);

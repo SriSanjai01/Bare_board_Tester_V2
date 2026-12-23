@@ -1,14 +1,15 @@
 // RV32IMC emulator with a web server in front: runs the real firmware code, wired to a simulated machine (world/world.js).
 // node emu.js file.elf speed port      then open http://localhost:<port>/lab/
-const fs=require('fs'),path=require('path'),net=require('net');const [,,file,sp='1',port='8092']=process.argv;let SPEED=+sp;const elf=fs.readFileSync(file);
+const fs=require('fs'),path=require('path'),net=require('net');const [,,file,sp='1',port='8092']=process.argv;let SPEED=+sp;let elf=fs.readFileSync(file);
 const {World,ik}=require('./world/world.js');const W=new World();
 const M=new ArrayBuffer(1<<26),u8=new Uint8Array(M),u16=new Uint16Array(M),i16=new Int16Array(M),i8=new Int8Array(M),i32=new Int32Array(M);
-let pc=0;const x=new Int32Array(32);let vt=0,bootVt=0,count=0,done=false,cpuOn=true,boots=0;const q=[];let cur=null;let wall0=Date.now(),vt0=0;
+let pc=0;const x=new Int32Array(32);let vt=0,bootVt=0,count=0,done=false,cpuOn=true,boots=0;const q=[],snaps={};const pages=()=>{const o=[],d=new Float64Array(M);for(let a=0;a<u8.length;a+=65536){let e=0;for(let i=a>>3;i<(a+65536)>>3;i++)if(!Object.is(d[i],0)){e=1;break}if(e)o.push([a,u8.slice(a,a+65536)])}return o};let cur=null;let wall0=Date.now(),vt0=0;
 function boot(){ // like pressing EN: memory and CPU start again, the flash and the machine stay as they are
  u8.fill(0);const phoff=elf.readUInt32LE(28),phn=elf.readUInt16LE(44);for(let i=0;i<phn;i++){const o=phoff+i*32;if(elf.readUInt32LE(o)!==1)continue;elf.copy(u8,elf.readUInt32LE(o+8),elf.readUInt32LE(o+4),elf.readUInt32LE(o+4)+elf.readUInt32LE(o+16));}
  x.fill(0);pc=elf.readUInt32LE(24);bootVt=vt;done=false;boots++;for(const r of q.splice(0))r.sock.end('HTTP/1.1 503 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');cur=null;}
 boot();
 const allowed=()=>vt0+(Date.now()-wall0)*SPEED;
+let lastAsk=Date.now(),working=0,asleep=false;const awake=()=>{lastAsk=Date.now();if(asleep){asleep=false;vt0=vt;wall0=Date.now()}};   // nobody asks for 4 seconds: the simulated time stands still, an idle emulator costs no computing power
 const cstr=a=>{let e=a;while(u8[e])e++;return Buffer.from(u8.slice(a,e)).toString();};
 // unaligned-safe access
 const lw=a=>a&3?(u8[a]|u8[a+1]<<8|u8[a+2]<<16|u8[a+3]<<24):i32[a>>2],sw=(a,v)=>{if(a&3){u8[a]=v;u8[a+1]=v>>8;u8[a+2]=v>>16;u8[a+3]=v>>24}else i32[a>>2]=v},lh=a=>a&1?((u8[a]|u8[a+1]<<8)<<16>>16):i16[a>>1],sh=(a,v)=>{u8[a]=v;u8[a+1]=v>>8};
@@ -61,6 +62,16 @@ function sys(){switch(x[17]){
  case 16:{const v=W.flash[cstr(x[10])];if(!v){x[10]=-1;return false}if(x[12]>0)u8.set(v.subarray(0,Math.min(v.length,x[12])),x[11]);x[10]=v.length;return false}
  default:die('ecall '+x[17])}}
 
+// ---- one whole experiment in one request: put the machine back, send a command, wait until the firmware is done, tell everything ----
+const ask=(m,u,b='')=>new Promise(ok=>q.push({raw:Buffer.from(`${m} ${u} HTTP/1.1\r\nHost: x\r\nX-V2: 1\r\nContent-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}`),sock:{end(d){const t=d.toString(),i=t.indexOf('\r\n\r\n');try{ok(JSON.parse(t.slice(i+4)))}catch{ok({raw:t.slice(0,200)})}}}}));
+const later=ms=>new Promise(ok=>{const t=vt+ms,f=()=>vt>=t?ok():setImmediate(f);f()});
+async function combo(o){
+ if(o.back!==undefined){const r=ours('POST','/world/back',new URLSearchParams({n:o.back}),'');if(r.error)return r}
+ const quiet=async max=>{const t=vt+max;for(;;){const s=await ask('GET','/status');if(s.busy===false)return s;if(vt>t)return{stuck:true};await later(15)}};
+ const w0=W.state(),s0=await ask('GET','/status'),e0=W.events.length,r=await ask('POST','/cmd',o.body);let s;
+ for(let i=0;i<(o.keep||0);i++)await ask('POST','/cmd','{"do":"keep"}');
+ if(o.off){await later(o.off);await ask('POST','/cmd','{"do":"off"}')}
+ s=await quiet(o.max||400000);return{r,s0,s,w0,w:W.state(),ev:W.events.slice(e0)}}
 // ---- the simulated machine's own requests (not seen by the firmware) ----
 function power(on){if(!on){cpuOn=false;for(const m of W.m)W.detach(m.pin);W.drive=0;}else{boot();cpuOn=true;}}
 function ours(m,u,qs,body){
@@ -72,20 +83,30 @@ function ours(m,u,qs,body){
  if(u==='/world/board'){W.setBoard(j());return{ok:true}}
  if(u==='/world/fault'){W.fault(j());return{ok:true}}
  if(u==='/world/flash')return Object.fromEntries(Object.entries(W.flash).map(([k,v])=>[k,v.toString('base64')]));
+ if(u==='/world/elf'){elf=fs.readFileSync(path.resolve(qs.get('f')||file));for(const k in snaps)delete snaps[k];power(true);return{ok:true,size:elf.length}}   // other firmware, as if it was flashed
  if(u==='/world/power'){power(!!j().on);return{ok:true,boots}}
+ if(u==='/world/silent'){q.push({raw:Buffer.from('SILENT'),sock:{end(){}}});return{ok:true}}   // somebody connects and says nothing
  if(u==='/world/speed'){vt0=vt;wall0=Date.now();SPEED=+j().speed||1;return{ok:true}}
- if(u==='/world/hand'){const o=j();if(W.m[o.arm*2].on||W.m[o.arm*2+1].on)return{error:'the motors hold it'};const a=ik(o.tip);for(const n of[0,1]){W.m[o.arm*2+n].horn=W.m[o.arm*2+n].out=a[n];}W.calc();return{ok:true}}
+ if(u==='/world/hand'){const o=j();if(W.m[o.arm*2].on||W.m[o.arm*2+1].on)return{error:'the motors hold it'};const a=ik(o.tip,W.geo[o.arm]);for(const n of[0,1]){W.m[o.arm*2+n].horn=W.m[o.arm*2+n].out=a[n];}W.calc();return{ok:true}}
  if(u==='/world/lifthand'){const o=j(),mm=W.m[4+o.side];if(mm.on)return{error:'the motor holds it'};mm.horn=mm.out=W.touchAt[o.side]-o.h/(8/57.2958);W.calc();return{ok:true}}
+ if(u==='/world/snap'){if(cur)return{error:'busy answering'};const w={};for(const[k,v]of Object.entries(W))if(typeof v!=='function')w[k]=v;snaps[qs.get('n')||'0']={u8:pages(),x:x.slice(),pc,vt,bootVt,cpuOn,w:structuredClone(w)};return{ok:true}}
+ if(u==='/world/back'){const s=snaps[qs.get('n')||'0'];if(!s)return{error:'no such snapshot'};for(const r of q.splice(0))r.sock.end('HTTP/1.1 503 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');cur=null;u8.fill(0);for(const[a,d]of s.u8)u8.set(d,a);x.set(s.x);pc=s.pc;const d=vt-s.vt;vt=s.vt;bootVt=s.bootVt;cpuOn=s.cpuOn;done=false;Object.assign(W,structuredClone(s.w));for(const[k,v]of Object.entries(W.flash))W.flash[k]=Buffer.from(v);vt0=vt;wall0=Date.now();return{ok:true}}
  if(u==='/world/info')return{vt,ms:vt-bootVt,boots,cpuOn,speed:SPEED,instructions:count};
  return null}
 const TYPES={'.mjs':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.css':'text/css'};
 function answer(sock,code,type,data){const b=Buffer.isBuffer(data)?data:Buffer.from(data);sock.end(Buffer.concat([Buffer.from(`HTTP/1.1 ${code} X\r\nContent-Type: ${type}\r\nCache-Control: no-store\r\nContent-Length: ${b.length}\r\nConnection: close\r\n\r\n`),b]));}
-if(+port)net.createServer(s=>{let d=Buffer.alloc(0);s.on('error',()=>{});s.on('data',c=>{d=Buffer.concat([d,c]);const e=d.indexOf('\r\n\r\n');if(e<0)return;const h=d.slice(0,e).toString(),m=/content-length: *(\d+)/i.exec(h);if(d.length<e+4+(m?+m[1]:0))return;
+function handle(d,e,h,s){
  const [meth,url]=h.split(' '),U=new URL(url,'http://x');
  if(U.pathname==='/lab'||U.pathname.startsWith('/lab/')){let f=U.pathname.slice(5)||'index.html';f=path.join(__dirname,'world','site',path.normalize(f).replace(/^(\.\.[\/\\])+/,''));fs.readFile(f,(err,b)=>err?answer(s,404,'text/plain','not found'):answer(s,200,TYPES[path.extname(f)]||'application/octet-stream',b));return}
+ if(U.pathname==='/world/combo'){working++;combo(JSON.parse(d.slice(e+4).toString())).finally(()=>{working--;awake()}).then(r=>answer(s,200,'application/json',JSON.stringify(r)),er=>answer(s,200,'application/json',JSON.stringify({error:String(er)})));return}
  if(U.pathname.startsWith('/world')){let r;try{r=ours(meth,U.pathname,U.searchParams,d.slice(e+4).toString())}catch(er){r={error:String(er)}}if(r===null)answer(s,404,'text/plain','no');else answer(s,200,'application/json',JSON.stringify(r));return}
  if(!cpuOn){answer(s,503,'application/json','{"error":"no power"}');return}
- q.push({raw:d,sock:s})})}).listen(+port,'127.0.0.1');
-(function loop(){const t=Date.now();
+ q.push({raw:d,sock:s})}
+if(+port)net.createServer(s=>{let d=Buffer.alloc(0);s.on('error',()=>{});
+ // one connection carries many requests: a test asks many times a second, and Windows runs out of ports otherwise
+ const back=keep=>({end(b){b=Buffer.isBuffer(b)?b:Buffer.from(b||'');if(s.destroyed)return;if(!keep){s.end(b);return}const i=b.indexOf('Connection: close');s.write(i>=0&&i<600?Buffer.concat([b.slice(0,i),Buffer.from('Connection: keep-alive'),b.slice(i+17)]):b)}});
+ const take=()=>{for(;;){const e=d.indexOf('\r\n\r\n');if(e<0)return;const h=d.slice(0,e).toString(),m=/content-length: *(\d+)/i.exec(h),n=e+4+(m?+m[1]:0);if(d.length<n)return;const one=d.slice(0,n);d=d.slice(n);awake();handle(one,e,h,back(/HTTP\/1\.1/.test(h)&&!/connection: *close/i.test(h)))}};
+ s.on('data',c=>{d=Buffer.concat([d,c]);take()})}).listen(+port,'127.0.0.1');
+(function loop(){const t=Date.now();if(+port&&!working&&!q.length&&!cur&&t-lastAsk>4000){asleep=true;setTimeout(loop,60);return}
  if(!cpuOn){vt=Math.max(vt,Math.floor(allowed()));W.step(vt);setTimeout(loop,5);return}
  while(!done&&Date.now()-t<15){if(vt>allowed()+2)break;run(2e6)}if(done)process.exit(0);vt>allowed()+2?setTimeout(loop,1):setImmediate(loop)})();

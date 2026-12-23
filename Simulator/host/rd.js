@@ -1,0 +1,2 @@
+const fs=require('fs');const s=fs.readFileSync(['../v2_tester/board_js.h','../../Firmware/v2_tester/board_js.h'].find(f=>fs.existsSync(f)),'utf8');const js=s.slice(s.indexOf('R"BOARD(')+8,s.lastIndexOf(')BOARD"')).replace('"use strict";','');const readBoard=new Function(js+';return readBoard')();
+const f=process.argv[2],bot=process.argv[3]=='1';try{console.log(JSON.stringify(readBoard(fs.readFileSync(f,'utf8'),bot)))}catch(e){console.log(JSON.stringify({error:e.message}))}

@@ -3,6 +3,10 @@
 const Link = (() => {
   let port = null, writer = null, reader = null, mode = 'none', next = 1, buf = '', log = [], hello = null, opening = null, gen = 0;
   const waiting = new Map(), listeners = new Set();
+  // This site's pages need at least this firmware. strict: a page that cannot work with an older one does not connect to it (the dashboard).
+  const NEED = '2.2', num = v => { const m = /^(\d+)\.(\d+)/.exec(v || ''); return m ? m[1] * 1000 + +m[2] : 0; };
+  const OLD = 'This ESP32 has an older version of the V2 firmware. Open Flash & test, press \u201cInstall the V2 firmware\u201d (say No to erasing: the saved set-up stays), then connect here again.';
+  let strict = false, why = '';
   const tell = () => listeners.forEach(f => f(mode));
   // The site's tabs are separate pages, and only one can hold the USB port. The page that wants it asks the others to let go.
   // One that is running a test or a move keeps it: opening the port can restart the ESP32.
@@ -24,27 +28,35 @@ const Link = (() => {
   }
   // the main page says when this page's tab is shown: take the port if it is free
   if (typeof addEventListener === 'function') addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.v2usb === 'shown' && mode === 'none' && 'serial' in navigator) Link.reconnect(); });
-  async function readLoop(reader) {
-    const dec = new TextDecoder();
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1);
-          const m = /^@(\d+) (\d+) (.*)$/.exec(line);
-          if (m && waiting.has(+m[1])) { const w = waiting.get(+m[1]); waiting.delete(+m[1]); try { w.ok({ code: +m[2], d: JSON.parse(m[3]) }); } catch (e) { w.no(e); } }
-          else if (line.trim()) { log.push(line); if (log.length > 200) log.shift(); }
+  // A disturbed character ends one stream, not the connection: the port gives a new one, and reading goes on there. The line
+  // that was coming in is dropped: it is asked for again. Only when no stream comes any more is the cable out.
+  async function readLoop(p) {
+    let bad = 0, spoilt = false;
+    while (p === port && p.readable && bad < 50) {
+      const r = reader = p.readable.getReader(), dec = new TextDecoder();
+      try {
+        for (;;) {
+          const { value, done } = await r.read();
+          if (done) break;
+          bad = 0;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1);
+            if (spoilt) { spoilt = false; continue; }
+            const m = /^@(\d+) (\d+) (.*)$/.exec(line);
+            if (m && waiting.has(+m[1])) { const w = waiting.get(+m[1]); waiting.delete(+m[1]); try { w.ok({ code: +m[2], d: JSON.parse(m[3]) }); } catch (e) { w.no(e); } }
+            else if (line.trim()) { log.push(line); if (log.length > 200) log.shift(); }
+          }
         }
-      }
-    } catch (e) { /* unplugged */ }
-    if (mode === 'usb') await close();   // unplugged: let go of the port so it can be opened again
+      } catch (e) { bad++; spoilt = spoilt || buf !== ''; buf = ''; }
+      try { r.releaseLock(); } catch (e) {}
+    }
+    if (mode === 'usb' && p === port) await close();   // unplugged: let go of the port so it can be opened again
   }
   function ask(path, data, ms = 4000) {
     if (mode !== 'usb') return Promise.reject(new Error('not connected'));
-    const id = next++, line = `${id} ${path}${data !== undefined ? ' ' + data : ''}\n`;
+    const id = next++, line = `\n${id} ${path}${data !== undefined ? ' ' + data : ''}\n`;   // the first line end closes a line that was cut off before
     return new Promise((ok, no) => {
       const t = setTimeout(() => { waiting.delete(id); no(new Error('no answer')); }, ms);
       waiting.set(id, { ok: v => { clearTimeout(t); ok(v); }, no: e => { clearTimeout(t); no(e); } });
@@ -64,19 +76,21 @@ const Link = (() => {
     stopped();
     if (p.readable || p.writable) { try { await p.close(); } catch (e) {} }
     stopped();
-    port = p; buf = '';
+    port = p; buf = ''; why = '';
     try { await port.open({ baudRate: 115200, bufferSize: 65536 }); }
     catch (e) { stopped(); port = null; throw new Error(/already open|Failed to open/i.test(e.message) ? 'The COM port is busy: another program has it open. Close the Arduino IDE Serial Monitor (and any other tab of this site), then press Connect again.' : e.message); }
     if (g !== gen) { try { await p.close(); } catch (e) {} stopped(); }
     const seen = log.length;
     try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
     stopped();
-    writer = port.writable.getWriter(); reader = port.readable.getReader();
-    mode = 'usb'; readLoop(reader);
+    writer = port.writable.getWriter();
+    mode = 'usb'; readLoop(p);
     for (let k = 0; k < 16; k++) {   // the ESP32 may restart when the port opens: wait for it
-      try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { hello = r.d; tell(); return r.d; } } catch (e) {}
+      try { const r = await ask('/hello', undefined, 600); if (r.d.version === 2) { hello = { ...r.d, old: num(r.d.fw) < num(NEED) }; break; } } catch (e) {}
       stopped();
     }
+    if (hello && hello.old && strict) { why = OLD; await close(); throw new Error(OLD); }
+    if (hello) { tell(); return hello; }
     const said = log.slice(seen).filter(l => /[a-z]{3}/i.test(l)).slice(-2).join(' | ').slice(0, 160);
     await close();
     throw new Error(said
@@ -95,7 +109,9 @@ const Link = (() => {
   }
   return {
     supported: 'serial' in navigator,
-    get mode() { return mode; }, log,
+    get mode() { return mode; }, log, NEED,
+    get why() { return why; },   // why this page did not connect by itself
+    set strict(v) { strict = v; },
     on(f) { listeners.add(f); },
     async connect() { if (!this.supported) throw new Error('Use Chrome or Edge on a computer: only they can open a USB port.'); if (opening) { try { return await opening; } catch (e) {} } if (mode === 'usb' && hello) return hello; return open(await navigator.serial.requestPort()); },
     async reconnect() { if (!this.supported) return null; if (opening) return opening.catch(() => null); const ps = await navigator.serial.getPorts(); for (const p of ps) { try { return await open(p); } catch (e) {} } return null; },
@@ -113,7 +129,7 @@ const Demo = (() => {
   let S, tests = [], pads = [], job = null, faults = null;
   const fresh = () => ({ busy: false, armsOn: true, heights: true, ready: true, clamp: 'open', probes: 'up', armDir: 0, clampDir: 0, trim: [0, 0, 0, 0],
     up: [true, true], down: [true, true], liftOn: [true, true], tip: [[0, 0], [0, 0]], fit: [0.6, 0.7], calibrated: [true, true], touchRef: [true, true], touch: [false, false], sensors: true, raw: [212.4, 97.1, 33.8, 281.5], sensorFit: [0.1, 0.1],
-    cross: [[true, true, true, true, true], [true, true, true, true, true]], us: [1500, 1500, 1500, 1500, 1200, 1200, 1500, 1500, 1500, 1500], done: 0, total: 0, current: -1 });
+    cross: [[true, true, true, true, true], [true, true, true, true, true]], us: [1500, 1500, 1500, 1500, 1200, 1200, 1500, 1500, 1500, 1500], done: 0, total: 0, current: -1, board: '', run: 0, eye: false, seen: [-1, -1], turned: 0, boardOff: [0, 0] });
   function reset() { if (job) clearInterval(job); S = fresh(); tests = []; pads = []; job = null; }
   function plan(all) {
     const by = new Map(); pads.forEach((p, i) => { if (!by.has(p[2])) by.set(p[2], []); by.get(p[2]).push(i); });
@@ -134,20 +150,27 @@ const Demo = (() => {
         if (!(o.w >= 60 && o.w <= 160 && o.h >= 60 && o.h <= 160)) return { error: 'the tester holds 60 to 160 mm each way' };
         pads = o.pads || []; tests = o.tests ? o.tests.map(t => ({ a: t[0], b: t[1], want: t[2] })) : plan(o.all);
         if (tests.length > 1500) return { error: 'more than 1500 tests: choose nearby nets only' };
-        S.done = 0; S.total = tests.length; S.current = -1;
+        S.done = 0; S.total = tests.length; S.current = -1; S.board = o.id || ''; S.run = 0; S.eye = !!o.eye; S.seen = [-1, -1];
         const opens = tests.filter(t => t.want).length;
         const pick = (l) => l.length ? l[Math.floor(Math.random() * l.length)] : null;   // one invented open and one invented short
         faults = { open: pick(tests.filter(t => t.want)), short: pick(tests.filter(t => !t.want)) };
         return { ok: true, opens, shorts: tests.length - opens, opensLeft: 0, shortsLeft: 0 };
       }
       case 'test':
-        if (!tests.length) return { error: 'load a board first' };
+        if (!S.armsOn) return { error: 'switch the arms on first' };
         if (S.clamp !== 'closed') return { error: 'close the clamp first' };
-        S.busy = true; S.done = 0; S.current = 0; tests.forEach(t => t.res = 0);
+        if (!tests.length) return { error: 'read a board first' };
+        if (o.board && o.board !== S.board) return { error: 'another board is loaded in the tester' };
+        if (S.eye && !(S.seen[0] >= 0 && S.seen[1] >= 0)) return { error: 'line up the board by eye first: send each needle to its pad, move it exactly over the middle and confirm' };
+        S.busy = true; S.done = 0; S.current = 0; S.run = 1 + Math.floor(Math.random() * 1e9); tests.forEach(t => t.res = 0);
         job = setInterval(step, 260); return ok;
-      case 'stop': case 'off': if (job) clearInterval(job); job = null; S.busy = false; S.current = -1; S.probes = 'up'; if (o.do === 'off') { S.us = S.us.map(() => 0); S.armsOn = false; } return ok;
-      case 'open': S.clamp = 'open'; return ok;
-      case 'close': S.clamp = 'closed'; return ok;
+      case 'stop': case 'off': if (job) clearInterval(job); job = null; S.busy = false; S.current = -1; S.probes = 'up'; if (o.do === 'off') { S.us = S.us.map(() => 0); S.armsOn = false; S.clamp = 'unknown'; } return ok;
+      case 'topad': case 'here':   // lining up a board without straight sides
+        if (S.clamp !== 'closed') return { error: 'close the clamp first' };
+        if (o.do === 'here') { S.seen[o.side] = o.n; S.turned = 1.4; S.boardOff = [0.3, -0.2]; }
+        return ok;
+      case 'open': S.clamp = 'open'; S.seen = [-1, -1]; return ok;
+      case 'close': if (!['open', 'closed', 'half closed'].includes(S.clamp)) return { error: 'open the clamp first' }; S.clamp = 'closed'; return ok;
       case 'probes': S.probes = o.n ? 'down' : 'up'; return ok;
       case 'armson': S.armsOn = true; S.us = S.us.map(u => u || 1500); return ok;
       case 'touch': return { ok: true, connected: false };

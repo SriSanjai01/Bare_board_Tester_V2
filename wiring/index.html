@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiring: Bare Board Tester V2</title>
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef0f3,#0f1012);--view:light-dark(radial-gradient(ellipse at 50% 40%,#ffffff,#e3e6eb),radial-gradient(ellipse at 50% 40%,#1d1f24,#0f1012));
+ --s1:light-dark(#ffffff,#17181b);--s2:light-dark(#f5f6f8,#1f2024);--line:light-dark(rgba(11,11,11,.10),rgba(255,255,255,.08));--line2:light-dark(rgba(11,11,11,.18),rgba(255,255,255,.16));
+ --ink:light-dark(#0b0b0b,#ececec);--soft:light-dark(#55595f,#a3a3a3);--faint:light-dark(#6d7279,#85888f);--acc:light-dark(#1f6feb,#4c8dff);--good:light-dark(#006c10,#53c556);--warn:light-dark(#8a5a00,#fbb315);
+ --bb:light-dark(#fbfaf5,#2a2b2e);--hole:light-dark(#8b8f95,#0c0d0f);--gap:light-dark(#e6e4db,#1f2023)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.5 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 400px;-webkit-font-smoothing:antialiased}
+main{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;position:sticky;top:0}body[data-mode=all] main{grid-template-rows:minmax(0,1fr)}
+#view{position:relative;overflow:hidden;background:var(--view)}#view canvas{display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;background:color-mix(in srgb,var(--s1) 92%,transparent);border:1px solid var(--line2);border-left:3px solid var(--c,#888);border-radius:6px;padding:1px 7px;font-size:12px;white-space:nowrap}
+.nope{position:absolute;inset:0;margin:auto;height:3em;text-align:center;padding:0 20px;color:var(--soft)}#view.off .tools,#view.off .hint{display:none}
+.hint{position:absolute;left:14px;bottom:10px;color:var(--faint);font-size:12px;pointer-events:none}
+.tools{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+#tip{position:fixed;display:none;background:#1b2027;color:#fff;padding:5px 9px;border-radius:6px;font-size:12.5px;pointer-events:none;max-width:340px;z-index:9}
+#plan{color-scheme:light;border-bottom:1px solid var(--line);background:var(--s1);padding:10px 14px;overflow:auto;max-height:64vh}#plan[hidden]{display:none}
+#plan svg{display:block;width:min(100%,calc(60vh*var(--r)));height:auto;margin:auto}#plan svg text{font-family:inherit;fill:var(--ink)}
+.t1{font-size:14px;font-weight:650}.t2{font-size:12.5px;font-weight:550}#plan svg .t3{font-size:11px;fill:var(--soft)}#plan svg .t4{font-size:9.5px;fill:var(--soft)}.m{text-anchor:middle}
+.bb{fill:var(--bb);stroke:var(--line2)}.gap{fill:var(--gap)}.hole{fill:var(--hole)}.blk rect{fill:var(--s2);stroke:var(--line2)}
+.w path{fill:none;stroke-linecap:round}.w .case{stroke:var(--s1);opacity:.85}.w.pale{opacity:.3}.w.todo{opacity:.55}.mark{fill:none;stroke:#ff2d55;stroke-width:3}.pill rect{fill:#ff2d55}#plan svg .pill text{fill:#fff;font-size:12px;font-weight:700}
+#plan .pic{position:relative;margin:auto;width:min(100%,60vh)}#plan .pic img{width:100%;height:auto;display:block;border-radius:8px}
+#plan .pic button{position:absolute;min-height:0;padding:0;background:none;border:2px solid transparent;border-radius:5px}#plan .pic button:hover{border-color:#fff}#plan .pic button.ok{border-color:#43c759}#plan .pic button[aria-pressed=true]{border:3px solid #ff2d55;box-shadow:0 0 0 4px rgba(255,45,85,.35)}
+aside{background:var(--s1);border-left:1px solid var(--line);padding:20px 20px 28px;min-height:100vh}
+h1{font-size:19px;line-height:1.25;margin:0 0 2px;letter-spacing:-.01em;font-weight:680}h2{font-size:16.5px;margin:0;font-weight:650;line-height:1.3}
+h3{font-size:11.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--faint);font-weight:650;margin:18px 0 6px}
+p{margin:8px 0}.soft{color:var(--soft);font-size:13.5px}
+button,.btn{font:inherit;font-weight:550;min-height:36px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--s2);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--acc)}button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true],button[aria-selected=true]{background:color-mix(in srgb,var(--acc) 16%,var(--s2));border-color:var(--acc);color:var(--acc)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}.tabs button{padding:4px 6px;font-size:13.5px;line-height:1.25;min-height:44px}
+.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.box{border:1px solid var(--line2);border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--s1));border-radius:8px;padding:8px 12px;font-size:13.5px;margin:10px 0}.box.info{border-left-color:var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--s1))}
+.bar{height:7px;background:var(--s2);border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;background:var(--good);width:0;transition:width .3s}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row .grow{flex:1}
+.comp{width:100%;justify-content:flex-start;text-align:left;margin:4px 0;padding:7px 11px;background:var(--s1);font-weight:400}.comp span{flex:1}.comp b{font-weight:600;display:block;font-size:14px}.comp small{color:var(--soft);font-size:12.5px;display:block}.comp em{font-style:normal;color:var(--faint);font-size:13px;font-variant-numeric:tabular-nums}
+.comp.full{border-color:color-mix(in srgb,var(--good) 45%,var(--line2))}.comp.full em{color:var(--good);font-weight:650}
+.now{border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--s1));border-radius:10px;padding:11px 13px;margin:12px 0}
+.now .n{color:var(--faint);font-size:12.5px;font-weight:600}.now dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}.now dt{color:var(--soft);font-size:13px}.now dd{margin:0;font-weight:620}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid var(--line2);vertical-align:-1px;margin-right:5px}
+ol.steps{list-style:none;margin:12px 0 0;padding:0}ol.steps li{display:flex;gap:8px;align-items:flex-start;border-radius:7px;padding:6px 7px;font-size:13.5px;border:1px solid transparent}
+ol.steps li.cur{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 5%,var(--s1))}ol.steps li.ok button{color:var(--faint);text-decoration:line-through}
+ol.steps input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--good);flex:none}ol.steps button{all:unset;cursor:pointer;flex:1}ol.steps button:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
+.plug{display:flex;gap:9px;align-items:flex-start;padding:7px 8px;border:1px solid transparent;border-bottom-color:var(--line)}.plug.cur{border-color:var(--acc);border-radius:8px;background:color-mix(in srgb,var(--acc) 5%,var(--s1))}.plug input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--good);flex:none}.plug button{all:unset;cursor:pointer;flex:1;font-size:14px}.plug button b{display:inline-block;min-width:32px}.plug button small{display:block;color:var(--soft);font-size:12.5px}.plug.ok button{color:var(--faint)}.plug button:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
+button:disabled{opacity:.45;cursor:default}a{color:var(--acc)}a.btn{color:var(--ink);font-size:13.5px}
+details{border-top:1px solid var(--line);padding:10px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:600}
+details ul,details ol{margin:8px 0;padding-left:1.3em;font-size:13.5px;color:var(--soft)}details li{margin:4px 0}
+.grp{display:flex;gap:9px;align-items:center;min-height:36px;font-size:14px}.grp input{width:18px;height:18px;accent-color:var(--acc)}.grp span{flex:1}.grp small{color:var(--faint)}.grp button{min-height:28px;padding:0 9px;font-size:12.5px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}td,th{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+@media(max-width:900px){html,body{height:auto}body{display:flex;flex-direction:column;min-height:100vh}main{display:contents}#plan,#view,aside{flex:none}#plan{order:1;max-height:none;padding:8px 0;border-bottom:1px solid var(--line)}#plan svg{width:max(100%,740px)}#plan .pic{width:calc(100% - 16px)}aside{order:2;border:0;min-height:0;padding:16px 16px 22px}#view{order:3;height:62vh;border-top:1px solid var(--line)}body[data-mode=all] #view{order:1}.hint{display:none}body[data-sel] aside>h1,body[data-sel] aside>p,body[data-sel] .tabs{display:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<div id="plan" tabindex="0" aria-label="Drawing"></div>
+<div id="view" tabindex="0" aria-label="3D view of the tester with its wires. Drag to turn, scroll or pinch to zoom."><div id="labels"></div>
+<div class="tools"><button data-fade="1">Solid</button><button data-fade=".22">See-through</button><button data-fade="0">Hidden</button></div>
+<div class="hint">Drag to turn · scroll to zoom · point at a wire · wires are drawn simply, not as the real cable paths</div></div>
+</main>
+<aside>
+<h1>Wiring</h1><p class="soft" style="margin:0">First on a breadboard, later on your own circuit board. The connections are the same.</p>
+<div class="tabs" role="tablist"><button role="tab" data-mode="bb">Breadboard</button><button role="tab" data-mode="pcb">Circuit board</button><button role="tab" data-mode="all">All wires in 3D</button></div>
+<div id="panel"></div>
+</aside>
+<div id="tip" role="tooltip"></div>
+<script src="../3D_Model/three.js"></script>
+<script src="board.js?v=1"></script>
+<script src="wires.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

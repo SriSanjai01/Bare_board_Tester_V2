@@ -1,4 +1,4 @@
-// node world/run.mjs <port> [scenario ids...]   runs the scenarios against a running emulator
+// node world/run.mjs <port> [scenario ids...]   runs the scenarios against a running emulator. env SPEED, FRESH=1 (does the set-up anew), SEED (other random numbers: noise, play, fitting errors)
 import { client, setup } from './site/lab.mjs';
 import { runScenario } from './site/lab.mjs';
 import { scenarios } from './site/scenarios.mjs';
@@ -6,7 +6,7 @@ import fs from 'fs';
 const port = process.argv[2] || 8300, only = process.argv.slice(3), c = client('http://127.0.0.1:' + port); c.speed = +(process.env.SPEED || 30);
 const say = m => console.log('   ', m);
 const load = f => JSON.parse(fs.readFileSync(new URL('./site/' + f, import.meta.url)));
-const all = (await scenarios(load)).filter(s => !only.length || only.includes(s.id));
+const all = (await scenarios(load)).filter(s => !only.length || only.includes(s.id)); for (const s of all) s.seed += 1000 * +(process.env.SEED || 0);
 let flash;
 const fl = new URL('./calibrated.json', import.meta.url);
 if (fs.existsSync(fl) && !process.env.FRESH) flash = JSON.parse(fs.readFileSync(fl));

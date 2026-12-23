@@ -1,0 +1,15 @@
+﻿Parts,Pieces,What,Remark
+U1,2,"female header, 1 x 15",socket for the ESP32 DevKit V1 with 30 pins
+U2,2,"female header, 1 x 12",socket for the TCA9548A board
+J1 J2 J3 J4 J5 J6 J7 J8 J9 J10 J15 J16,12,"male header, 1 x 3","all pin rows together: 56 pins, cut from 2 strips of 40"
+J11 J12 J13 J14,4,"male header, 1 x 4",
+J17 J18,2,"male header, 1 x 2",
+J19,1,"screw terminal, 2 poles, 5.08 mm, 15 A or more",
+R1 R2,2,"resistor 1 kohm, 1/4 W",
+R3 R4,2,"resistor 100 ohm, 1/4 W",
+R5 R6,2,"resistor 10 kohm, 1/4 W",
+RN1,1,"only if an angle sensor does not answer: resistor network 8 x 4.7 kohm, 9 pins",leave empty at first
+C1,1,"electrolytic capacitor 1000 uF, 10 V or more",
+D1,1,diode 1N5408: protects the motors if + and - are swapped,
+,4,"spacer M3, 8 mm or longer, with screws",under the four corners
+,1,circuit board 99.06 x 99.06 mm,"Wiring_Board_Gerber.zip, or etched from Etch_at_home_1to1.pdf"

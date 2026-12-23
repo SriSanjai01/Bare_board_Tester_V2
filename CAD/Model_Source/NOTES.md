@@ -1,19 +1,23 @@
 ## Requirements
-- New version of the 100 mm laser-cut tester: base 300 x 300 mm, all parts 3D printed (FDM). Follow .soma/skills/3d-printing.md, tolerances.md, joints.md, assemblies.md. Printer 220 x 220 x 250 mm, PLA or PETG, 0.4 mm nozzle (assumed).
+- New version of the 100 mm laser-cut tester: base 300 x 300 mm, all parts 3D printed (FDM). Follow .soma/skills/3d-printing.md, tolerances.md, joints.md, assemblies.md. Printers: the old ones of the college lab, PLA, 2.85 mm filament, up to 0.3 mm off (told by the user on 2026-12-23). Assumed: 0.4 mm nozzle, bed at least 200 x 200 mm. The joints must go together in spite of that error, but must not be loose.
 - The plan of the machine is 3 times larger. Servos, screws and walls are not scaled: 4 MG995 and 6 MG90S (the clamp has 4 since its pads move on their own). Height follows the function.
 - The board is split along the diagonal from top left to bottom right (seen from above): left probe = bottom left half, right probe = top right half.
-- Safe positions (checked over the whole board): tips at least 15 mm apart and each 2 mm away from the diagonal, or tips at least 35 mm apart.
+- Safe positions (checked along the whole limit with the outlines of the arms, also with the errors of an old printer): with both tips on the diagonal at least 35 mm apart in the middle of the board, growing to 58 mm at its two ends. Away from the diagonal less, down to 24.5 mm where the two tips together are 13.5 mm away from it. At least 3 mm of air stay between the arms.
 - Boards 60 to 160 mm each way: square, rectangle or round, 1.6 mm thick (assumed). Clamp pads per direction: large 100 to 160 mm, small 60 to 99 mm. The probes reach up to 5 mm from the edge of a 160 mm board.
 - The user wants puzzle joints everywhere. Only 6 bolts with nuts stay: 4 elbows and 2 wrists (they turn under load), plus the small screws of the servos.
 ## Design
 - Each arm is straight, the head points at the diagonal, the lift servo sits behind the tip on its own side.
-- The rack of the probe lift is a slider inside a closed guide, 0.2 mm clearance per side. Tune FIT after a test print.
+- The rack of the probe lift is a slider inside a closed guide. It runs on eight thin rails with 0.15 mm of room, everything else has 0.35 mm (FIT, RUN). If it sticks, scrape the rails.
 - Arms: 22 mm high beams, 18 mm thick cranks, two 608ZZ bearings 15 mm apart in every elbow, upper 625ZZ bearing in a bridge above every MG995.
-- Every pocket is 0.2 mm larger per side than the datasheet size (GAP), bearing seats 0.2 mm larger in diameter. Sizes and sources below.
-- Joints: base quarters with 6 bow-tie keys per side tapped in from below (0.1 mm gap). Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, clamp pads and probe heads slide in and are held by printed lock pins.
+- Every joint has 0.3 mm of room on each side (GAP), because the printers may be that much off. Small ridges, 0.2 to 0.25 mm high (RIB, RIB_P), stand on one of the two parts and fill that room, so the joint is firm: about 0.1 mm of play is left in an exact print, none in a fat one. A print that is too fat only squeezes the ridges; they can be filed off. Bearing seats: 0.4 mm larger in diameter with six ridges.
+- Puzzle tabs have flanks at 60 degrees to the pull, so 0.1 mm of room moves a part only 0.12 mm. The wedges behind walls and brackets take up what is left, for prints from 0.3 mm too fat to 0.5 mm too thin.
+- The outline on the print bed is cut back by 0.35 and 0.15 mm in the first two layers (elephant's foot). Ceilings with a hole (bearing seats, grooves with a lock pin, the ledge over the probe) are opened in two thin steps so they print as straight bridges. Nothing starts in mid-air: checked layer by layer at 0.2 mm.
+- Gears: 0.25 mm thinner teeth, 0.15 mm shorter, gaps 0.05 mm deeper than standard.
+- Joints: base quarters with puzzle tabs, six on every plain quarter, four of them with ridges. Drive brackets slide down dovetails in the base wall. Shoulder bridges, clamp servo plates, clamp pads and probe heads slide in and are held by printed lock pins.
 ## Print
-- Base quarters and drive brackets upside down, shoulder bridges on their side, wrist caps upside down, sliders standing with a brim, the rest as modelled. Short bridges inside pockets print without support on most printers.
-- First print one slider, head frame, lift pinion and lock pin and test the fit. Too tight: raise FIT, GAP or KEY_GAP in parts/params.py.
+- Decks, walls and drive brackets upside down, shoulder bridges on their side, wrist caps upside down, sliders standing with a brim, the rest as modelled. Short bridges inside pockets print without support on most printers.
+- First print the fit test (fit_test.py, two small plates). Too tight or too loose: set "horizontal expansion" in the slicer, do not scale the parts.
+- Run a 1.5 mm drill through the holes for the needle holder (slider, collar, flag).
 ## Bought parts
 | Part | Count |
 |---|---|
@@ -26,10 +30,14 @@
 | AS5600 module, common white 23x23 mm board, holes 17 mm apart (MEASURE YOURS) + 6x2.5 mm diametric magnet | 4 |
 | TCA9548A I2C multiplexer | 1 |
 | ITR9608 slot sensor (5 mm slot) | 2 |
-| Small spring about 3 mm across, 6 mm long (pen spring) | 2 |
+| Small spring 3 to 5 mm across, about 6 mm long (cut from a pen spring) | 2 |
 | 10 kohm and 100 ohm resistors (touch sensors) | 2 each |
+
+ESP32, 5 V motor supply, capacitor and the resistors of the probe wires: see the README.
 ## Assembly order
-1. Work upside down: both slot decks face down on the table, push the puzzle tabs of the plain decks into them. Push the eight walls in from above, one after the other in any order, until they stop: they also lock into each other with puzzle joints, then a wedge behind each wall until it is tight, thick end out. Turn the base over. 2. Clamp racks from below into the slots (clamp_rack in the left-right slots, clamp_rack_mirror in the front-back slots), pads slide onto the key from outside (mirror pads front and back), pad pins in. 3. Clamp servos on their plates with pinions, plates slide towards the rack, plate pins in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base until they stop, then tap a wedge in behind each one until it is tight. 5. Horn on the servo with its own screw (one long arm, the others trimmed to 11 mm), crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Slider into the head, pinion through the window, then the MG90S. 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last. 9. Sensors: glue a magnet into the top of each crank stub (any turn). Solder 5 wires (VCC, GND, SDA, SCL, DIR) on the side without the chip, trim the tails under it to 1.5 mm, then drop the board chip-down into the pocket on top of each bridge: the four pegs go through its corner holes. A drop of hot glue on each peg, cable out through the notch. 10. Probe: spring onto the receptacle, collar glued on top of it so the spring sits between collar and the slider ledge, flag tube glued on the receptacle top. Push the ITR9608 into its pocket until the flag just stays out of the beam with the probe hanging free, then glue it.
+Before a crank or gear goes on a motor, the motor must stand in its middle. Flash the ESP32 first (README, section 5). Connect this motor: red and brown to the 5 V supply, orange to its GPIO, the supply's minus also to the ESP32's GND. On the dashboard open Set-up, choose the motor under "Fit the parts" and press "Centre this motor". It turns to its middle and holds it: push the part on the way the page says.
+
+1. Work upside down: both slot decks face down on the table, push the puzzle tabs of the plain decks into them. Push the eight walls in from above, one after the other in any order, until they stop: they also lock into each other with puzzle joints, then a wedge behind each wall until it is tight, thick end out. Turn the base over. 2. Clamp racks from below into the slots (clamp_rack in the left-right slots, clamp_rack_mirror in the front-back slots), pads slide onto the key from outside (mirror pads front and back), pad pins in. 3. Centre the four clamp servos. Each goes on its plate with its pinion (horn trimmed to 18 mm from tip to tip). Hold the pad where the page says, slide the plate towards the rack, plate pin in. 4. MG995 into the drive brackets, a staple over each ear, staple pins under the shelf, brackets slide down into the base until they stop, then tap a wedge in behind each one until it is tight. 5. Centre the four MG995. Screw each horn on (one long arm, the others trimmed to 11 mm from the centre), turned so that its crank stands as the page says. Crank down onto the horn, bearing into the bridge, bridge down onto crank and bracket, bridge pin in. 6. Elbow bearings, followers, M8 screws. 7. Centre the two lift servos. Slider into the head, about 6 mm below its top position, pinion through the window, then the MG90S (horn trimmed to 10 mm from tip to tip). 8. Head and cap slide onto the steering follower, head pin in, second follower between them, wrist screw last. 9. Sensors: glue a magnet into the top of each crank stub (any turn). Solder 5 wires (VCC, GND, SDA, SCL, DIR) on the side without the chip, trim the tails under it to 1.5 mm, then drop the board chip-down into the pocket on top of each bridge: the four pegs go through its corner holes. A drop of hot glue on each peg, cable out through the notch. 10. Probe: spring onto the receptacle, collar glued on top of it so the spring sits between collar and the slider ledge, flag tube glued on the receptacle top. Push the ITR9608 into its pocket from above, slot down, until the flag just stays out of the beam with the probe hanging free, then glue it.
 Measure before printing: the AS5600 board size and hole spacing (SEN_W, SEN_HOLE_PITCH in params.py), the ITR9608 beam height (OPT_SLOT), the spring.
 ## Datasheet sizes (looked up 2026-12-20)
 | Part | Size used (mm) | Source |
@@ -44,16 +52,16 @@ NOT in any datasheet found, read from drawings or usual values, measure these: e
 
 ## Clamp
 - Four flat pads, one on every side of the board, each on its own MG90S with rack and pinion (module 1, 40 teeth, 95 degrees for the whole way). Left and right move along X, front and back along Y, so any rectangle or circle ends up in the middle.
-- Each pad: 6 mm ledge under the board, fence, 1.5 mm lip over the board edge (0.2 mm above a 1.6 mm board). Open 3 mm, the board drops in between the lips.
+- Each pad: 6 mm ledge under the board, fence, 1.5 mm lip over the board edge (0.2 mm above a 1.6 mm board). The lip slopes 45 degrees below, so it prints without sagging and pushes the board down. Open 3 mm, the board drops in between the lips.
 - The two drives of a slot quarter are mirror images (clamp_rack_mirror, mirror pads). The servo plate is symmetric in height: the same part turned over. The pad lines run 21 mm beside the axes, away from the puzzle tabs of the seams, and the pinions sit outside the way of the keys, so the two servo plates of a quarter miss each other.
 - The firmware closes front and back first, then the sides, then presses 1 mm. Checked in CAD: 81 board sizes from 60 to 160 mm both ways, closed and open: centred, on 4 ledges, under 4 lips, no part touches another.
 
 ## Name plate
-- 136 x 73 x 4 mm, letters raised 1.5 mm, right half of the front wall. Two dovetails slide down into grooves, no screws. The same grooves are in the back wall, because both plain quarters are the same print.
+- 136 x 73 x 4 mm, letters raised 1 mm, right half of the front wall. Two dovetails slide down into grooves, no screws. The same grooves are in the back wall, because both long end walls are the same print.
 - Text and sizes are `TITLE`, `NAMES`, `NP_TITLE` in `parts/params.py`. Capitals: title 9 mm, names 9 / 1.618 = 5.6 mm, line pitch 9 mm. The font is Arial Narrow Bold from Windows.
 - Print it standing, upside down, with a brim. Paint the letters or rub a marker over them for contrast.
 
 ## ESP32 holder
-- ESP32 DevKit V1 (30 pins), 51.8 x 28.5 x 1.6 mm with 0.2 mm clearance. Sizes from sellers and users, no maker drawing: measure the board. A 38-pin board needs other values for ESP_L and ESP_W in `parts/params.py`.
+- ESP32 DevKit V1 (30 pins), 51.8 x 28.5 x 1.6 mm with 0.3 mm clearance. Sizes from sellers and users, no maker drawing: measure the board. A 38-pin board needs other values for ESP_L and ESP_W in `parts/params.py`.
 - On the front wall beside the cable hole. The tray slides down two dovetails, the board slides in from above (USB to the left, components to the wall, pins outwards), the clip closes it, one lock pin (14 mm) holds the clip.
-- Both slotted base quarters carry the grooves, so the same file is printed twice; the second pair stays free.
+- Both short end walls carry the grooves, because they are the same print; the second pair stays free.

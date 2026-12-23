@@ -7,10 +7,10 @@ from parts.arm import solve
 from model import LX, LY, RX, RY, BW, BH
 L = cq.Location
 a = Animation("One board test")
-BODY = {"sc": ["steering crank", "steering elbow screw", "steering horn"], "cc": ["second crank", "second elbow screw", "second horn"],
+BODY = {"sc": ["steering crank", "steering elbow screw", "steering horn", "steering sensor magnet"], "cc": ["second crank", "second elbow screw", "second horn", "second sensor magnet"],
         "sf": ["steering follower", "steering elbow nut", "steering elbow bearing 1", "steering elbow bearing 2", "head frame", "wrist cap", "lift MG90S", "wrist screw", "wrist nut", "head pin"],
         "cf": ["second follower", "second elbow nut", "second elbow bearing 1", "second elbow bearing 2", "wrist bearing 1", "wrist bearing 2"],
-        "sl": ["slider", "spring probe"], "pi": ["lift pinion", "lift horn"]}
+        "sl": ["slider", "spring probe", "probe collar", "probe flag", "touch sensor ITR9608"], "pi": ["lift pinion", "lift horn"]}
 J = {(s, b): a.part([f"{s} {n}" for n in names]) for s in ("Left", "Right") for b, names in BODY.items()}
 Z = cq.Vector(0, 0, 1)
 def frames(x, y):

@@ -67,8 +67,8 @@ function outlineFromSegments(segments) {
   return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY, segments };
 }
 
-function arcPoints(start, mid, end) {
-  // sample an arc through three points (for outline drawing and bounds)
+const arcSteps = (r, sweep) => Math.max(4, Math.min(400, Math.ceil(Math.abs(sweep) / (2 * Math.acos(1 - 0.01 / Math.max(r, 0.02))))));   // straight pieces, never more than 0.01 mm beside the arc
+function arcPoints(start, mid, end) {   // an arc through three points
   const ax = start.x, ay = start.y, bx = mid.x, by = mid.y, cx = end.x, cy = end.y;
   const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
   if (Math.abs(d) < 1e-9) return [start, end];
@@ -80,12 +80,33 @@ function arcPoints(start, mid, end) {
   let ccw = norm(a1 - a0) < norm(a2 - a0);
   let sweep = ccw ? norm(a2 - a0) : -norm(a0 - a2);
   const pts = [];
-  const steps = 16;
+  const steps = arcSteps(r, sweep);
   for (let k = 0; k <= steps; k++) {
     const a = a0 + (sweep * k) / steps;
     pts.push({ x: ux + r * Math.cos(a), y: uy + r * Math.sin(a) });
   }
   return pts;
+}
+
+function rectPoints(g, t) {   // the four corners of a gr_rect, also in a turned footprint
+  const s = child(g, "start"), e = child(g, "end"), x0 = num(s[1]), y0 = num(s[2]), x1 = num(e[1]), y1 = num(e[2]);
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => t({ x, y }));
+}
+function curvePoints(g, t) {   // a Bezier curve: start, two handles, end
+  const p = children(child(g, "pts") || [], "xy").map((q) => ({ x: num(q[1]), y: num(q[2]) })), out = [];
+  if (p.length !== 4) return p.map(t);
+  for (let k = 0; k <= 64; k++) {
+    const u = k / 64, v = 1 - u, m = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u];
+    out.push(t({ x: m.reduce((n, f, i) => n + f * p[i].x, 0), y: m.reduce((n, f, i) => n + f * p[i].y, 0) }));
+  }
+  return out;
+}
+function oldArc(g, t) {   // KiCad 5 and older: "start" is the middle of the circle, "end" the first point, then the angle
+  const c = child(g, "start"), e = child(g, "end"), w = child(g, "angle"), cx = num(c[1]), cy = num(c[2]), ex = num(e[1]), ey = num(e[2]);
+  if (!w) return [t({ x: cx, y: cy }), t({ x: ex, y: ey })];
+  const R = Math.hypot(ex - cx, ey - cy), a = Math.atan2(ey - cy, ex - cx), s = (num(w[1]) * Math.PI) / 180, n = arcSteps(R, s), out = [];
+  for (let k = 0; k <= n; k++) out.push(t({ x: cx + R * Math.cos(a + (s * k) / n), y: cy + R * Math.sin(a + (s * k) / n) }));
+  return out;
 }
 
 function edgeSegmentsFrom(node, transform) {
@@ -95,27 +116,32 @@ function edgeSegmentsFrom(node, transform) {
   for (const g of node) {
     if (!isList(g)) continue;
     const kind = head(g);
-    if (!/^(gr|fp)_(line|rect|arc|circle|poly)$/.test(kind)) continue;
+    if (!/^(gr|fp)_(line|rect|arc|circle|poly|curve)$/.test(kind)) continue;
     const layer = child(g, "layer");
     if (!layer || layer[1] !== "Edge.Cuts") continue;
     const pt = (name) => { const c = child(g, name); return c ? t({ x: num(c[1]), y: num(c[2]) }) : null; };
     const shape = kind.slice(3);
     if (shape === "line") segs.push({ a: pt("start"), b: pt("end") });
     else if (shape === "rect") {
-      const s = pt("start"), e = pt("end");
-      const c2 = { x: e.x, y: s.y }, c4 = { x: s.x, y: e.y };
-      segs.push({ a: s, b: c2 }, { a: c2, b: e }, { a: e, b: c4 }, { a: c4, b: s });
+      const q = rectPoints(g, t);
+      for (let k = 0; k < 4; k++) segs.push({ a: q[k], b: q[(k + 1) % 4] });
     } else if (shape === "arc") {
       const s = pt("start"), m = pt("mid"), e = pt("end");
       if (m) {
         const pts = arcPoints(s, m, e);
         for (let k = 0; k < pts.length - 1; k++) segs.push({ a: pts[k], b: pts[k + 1] });
-      } else if (s && e) segs.push({ a: s, b: e });
+      } else if (s && e) {
+        const pts = oldArc(g, t);
+        for (let k = 0; k < pts.length - 1; k++) segs.push({ a: pts[k], b: pts[k + 1] });
+      }
+    } else if (shape === "curve") {
+      const pts = curvePoints(g, t);
+      for (let k = 0; k < pts.length - 1; k++) segs.push({ a: pts[k], b: pts[k + 1] });
     } else if (shape === "circle") {
       const c = pt("center"), e = pt("end");
-      const r = Math.hypot(e.x - c.x, e.y - c.y);
-      for (let k = 0; k < 24; k++) {
-        const a0 = (k / 24) * 2 * Math.PI, a1 = ((k + 1) / 24) * 2 * Math.PI;
+      const r = Math.hypot(e.x - c.x, e.y - c.y), n = 4 * arcSteps(r, Math.PI / 2);
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * 2 * Math.PI, a1 = ((k + 1) / n) * 2 * Math.PI;
         segs.push({ a: { x: c.x + r * Math.cos(a0), y: c.y + r * Math.sin(a0) }, b: { x: c.x + r * Math.cos(a1), y: c.y + r * Math.sin(a1) } });
       }
     } else if (shape === "poly") {
@@ -158,56 +184,74 @@ function shapeDist(s, t) {   // <= 0: the two shapes overlap
     if (inside(s.a, t.pts)) return -1;
     let m = Infinity;
     for (let i = 0; i < t.pts.length; i++) m = Math.min(m, segSeg(s.a, s.b, t.pts[i], t.pts[(i + 1) % t.pts.length]));
-    return m - s.r;
+    return m - s.r - (t.grow || 0);
   }
   if (inside(s.pts[0], t.pts) || inside(t.pts[0], s.pts)) return -1;
   let m = Infinity;
   for (let i = 0; i < s.pts.length; i++)
     for (let j = 0; j < t.pts.length; j++) m = Math.min(m, segSeg(s.pts[i], s.pts[(i + 1) % s.pts.length], t.pts[j], t.pts[(j + 1) % t.pts.length]));
-  return m;
+  return m - (s.grow || 0) - (t.grow || 0);
 }
 function box(s) {
   if (s.kind === "cap") return [Math.min(s.a.x, s.b.x) - s.r, Math.min(s.a.y, s.b.y) - s.r, Math.max(s.a.x, s.b.x) + s.r, Math.max(s.a.y, s.b.y) + s.r];
   let b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of s.pts) b = [Math.min(b[0], p.x), Math.min(b[1], p.y), Math.max(b[2], p.x), Math.max(b[3], p.y)];
-  return b;
+  const g = s.grow || 0;   // a polygon whose outline has a width
+  return [b[0] - g, b[1] - g, b[2] + g, b[3] + g];
 }
-function padShape(kind, c, w, h, deg, rr) {   // board position c, size w x h, turned deg
+// board position c, size w x h, turned deg. round: the corners' radius, cut: { size, names } of cut corners, lean: [dx, dy] of a trapezoid
+function padShape(kind, c, w, h, deg, round, cut, lean) {
   const rot = (x, y) => { const q = rotate(x, y, deg); return { x: c.x + q.x, y: c.y + q.y }; };
   if (kind === "circle") return { kind: "cap", a: c, b: c, r: w / 2 };
   if (kind === "oval") {
     const l = Math.abs(w - h) / 2;
     return w >= h ? { kind: "cap", a: rot(-l, 0), b: rot(l, 0), r: h / 2 } : { kind: "cap", a: rot(0, -l), b: rot(0, l), r: w / 2 };
   }
-  const x = w / 2, y = h / 2, k = kind === "roundrect" ? Math.min(x, y) * 2 * (rr || 0.25) * (2 - Math.SQRT2) : 0;
-  const pts = k > 0.001 ? [[-x + k, -y], [x - k, -y], [x, -y + k], [x, y - k], [x - k, y], [-x + k, y], [-x, y - k], [-x, -y + k]] : [[-x, -y], [x, -y], [x, y], [-x, y]];
-  return { kind: "poly", pts: pts.map(([u, v]) => rot(u, v)) };
+  const x = w / 2, y = h / 2, r = kind === "roundrect" ? Math.min(x, y, round) : 0, [lx, ly] = kind === "trapezoid" && lean ? [lean[0] / 2, lean[1] / 2] : [0, 0];
+  const poly = (pts, grow) => ({ kind: "poly", pts: pts.map(([u, v]) => rot(u, v)), grow });
+  if (!cut) return poly([[-x + r + ly, -y + r - lx], [x - r - ly, -y + r + lx], [x - r + ly, y - r - lx], [-x + r - ly, y - r + lx]], r);
+  const pts = [], n = arcSteps(r, Math.PI / 2);
+  ["top_left", "top_right", "bottom_right", "bottom_left"].forEach((name, i) => {
+    const sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1, a = [sx * x, sy * (y - cut.size)], b = [sx * (x - cut.size), sy * y];
+    if (cut.names.includes(name)) pts.push(...(i % 2 ? [b, a] : [a, b]));
+    else for (let k = 0; k <= (r ? n : 0); k++) { const t = Math.PI + ((i + (r ? k / n : 0)) * Math.PI) / 2; pts.push([sx * (x - r) + r * Math.cos(t), sy * (y - r) + r * Math.sin(t)]); }
+  });
+  return poly(pts, 0);
 }
 
 function copperGroups(root) {
   // layers of copper in stack order, front first
   const order = (n) => (n === "F.Cu" ? 0 : n === "B.Cu" ? 999 : parseInt(n.slice(2)) || 500);
-  const layersNode = child(root, "layers") || [];
+  const layersNode = child(root, "layers") || [], version = num((child(root, "version") || [])[1]) || 0;
+  // In KiCad 5 and older the copper layers could be renamed, and the file used the new names everywhere. Their numbers stay: 0 is the front, 31 the back.
+  const given = new Map();
+  if (version < 20200000) for (const l of layersNode) if (isList(l) && +l[0] < 32 && !/\.Cu$/.test(l[1])) { const c = +l[0] === 0 ? "F.Cu" : +l[0] === 31 ? "B.Cu" : `In${l[0]}.Cu`; given.set(l[1], c); l[1] = c; }
+  if (given.size) (function rename(n) {
+    for (const c of n) if (isList(c)) { if (c[0] === "layer" || c[0] === "layers") for (let i = 1; i < c.length; i++) if (given.has(c[i])) c[i] = given.get(c[i]); rename(c); }
+  })(root);
   const cu = layersNode.filter((l) => isList(l) && /\.Cu$/.test(l[1])).map((l) => l[1]).sort((a, b) => order(a) - order(b));
   const expand = (names) => {
     const out = new Set();
     for (const n of names) {
-      if (n === "*.Cu" || n === "F&B.Cu") cu.forEach((l) => out.add(l));
+      if (n === "*.Cu") cu.forEach((l) => out.add(l));
+      else if (n === "F&B.Cu") { out.add("F.Cu"); out.add("B.Cu"); }
       else if (cu.includes(n)) out.add(n);
     }
     return [...out];
   };
   const span = (a, b) => cu.filter((l) => order(l) >= Math.min(order(a), order(b)) && order(l) <= Math.max(order(a), order(b)));
-  const items = [];   // { layer, s, owner }
+  let items = [];   // { layer, s, owner }
   const owners = [];  // what each owner is: { kind, net, name?, pad? }
   const add = (owner, layer, s) => items.push({ layer, s, owner, b: box(s) });
   const strokeW = (g) => { const st = child(g, "stroke"), w = st ? child(st, "width") : child(g, "width"); return w ? num(w[1]) : 0; };
-  const filled = (g) => { const f = child(g, "fill"); return !!f && (f[1] === "solid" || f[1] === "yes"); };
-  function drawing(g, t, ownerOf) {
-    // gr_* / fp_* on a copper layer: copper that is drawn instead of routed (net ties, antennas, logos)
+  // KiCad 5 and older did not write it down: a polygon was always filled, a circle when its line had no width
+  const filled = (g) => { const f = child(g, "fill"); return f ? !/^(none|no)$/.test(f[1]) : /_poly$/.test(g[0]) || (/_(circle|rect)$/.test(g[0]) && !strokeW(g)); };
+  function drawing(g, t, ownerOf, on) {
+    // gr_* / fp_* on a copper layer: copper that is drawn instead of routed (net ties, antennas, logos), or a piece of a custom pad (on: its layers)
     const kind = head(g);
-    if (!/^(gr|fp)_(line|rect|arc|circle|poly)$/.test(kind)) return;
+    if (!/^(gr|fp)_(line|rect|arc|circle|poly|curve)$/.test(kind)) return;
     const layer = child(g, "layer");
+    if (on) { for (const l of on) drawing([...g.filter((c) => head(c) !== "layer"), ["layer", l]], t, ownerOf); return; }
     if (!layer || !cu.includes(layer[1])) return;
     const L = layer[1], r = strokeW(g) / 2, pt = (name) => { const c = child(g, name); return c ? t({ x: num(c[1]), y: num(c[2]) }) : null; };
     const o = ownerOf();
@@ -215,17 +259,33 @@ function copperGroups(root) {
     const shape = kind.slice(3);
     let pts = null, close = true;
     if (shape === "line") { pts = [pt("start"), pt("end")]; close = false; }
-    else if (shape === "rect") { const s = pt("start"), e = pt("end"); pts = [s, { x: e.x, y: s.y }, e, { x: s.x, y: e.y }]; }
-    else if (shape === "arc") { const s = pt("start"), m = pt("mid"), e = pt("end"); if (s && m && e) { pts = arcPoints(s, m, e); close = false; } }
-    else if (shape === "circle") { const c = pt("center"), e = pt("end"), R = Math.hypot(e.x - c.x, e.y - c.y); pts = []; for (let k = 0; k < 32; k++) pts.push({ x: c.x + R * Math.cos((k * Math.PI) / 16), y: c.y + R * Math.sin((k * Math.PI) / 16) }); }
+    else if (shape === "rect") pts = rectPoints(g, t);
+    else if (shape === "arc") { const s = pt("start"), m = pt("mid"), e = pt("end"); if (s && e) { pts = m ? arcPoints(s, m, e) : oldArc(g, t); close = false; } }
+    else if (shape === "curve") { pts = curvePoints(g, t); close = false; }
+    else if (shape === "circle") { const c = pt("center"), e = pt("end"), R = Math.hypot(e.x - c.x, e.y - c.y), n = 4 * arcSteps(R, Math.PI / 2); pts = []; for (let k = 0; k < n; k++) pts.push({ x: c.x + R * Math.cos((2 * k * Math.PI) / n), y: c.y + R * Math.sin((2 * k * Math.PI) / n) }); }
     else { const p = child(g, "pts"); pts = p ? children(p, "xy").map((q) => t({ x: num(q[1]), y: num(q[2]) })) : []; }
     if (!pts || pts.length < 2 || pts.some((p) => !p)) return;
     if (close && filled(g) && pts.length > 2) add(o, L, { kind: "poly", pts });
     chain(pts, close);
   }
-  const netOf = (node, names) => { const n = child(node, "net"); return n ? (n.length > 2 ? n[2] : names[n[1]] || n[1]) : ""; };
-  const names = {};
+  // KiCad writes some characters of a name as a word: SDA{slash}SCL
+  const WORDS = { slash: "/", backslash: "\\", dblquote: '"', quote: "'", lt: "<", gt: ">", bar: "|", comma: ",", colon: ":", space: " ", dollar: "$", tab: " ", return: " ", brace: "{" };
+  const plainName = (t) => t.replace(/\{(slash|backslash|dblquote|quote|lt|gt|bar|comma|colon|space|dollar|tab|return|brace)\}/g, (_, k) => WORDS[k]);
+  const netOf = (node, names) => { const n = child(node, "net"); return n ? plainName(n.length > 2 ? n[2] : names[n[1]] || n[1]) : ""; };
+  const names = Object.create(null);
   for (const n of children(root, "net")) names[n[1]] = n[2] !== undefined ? n[2] : n[1];
+  // KiCad 9 and later: a pad or a via can look different on the back and inside. -> how it looks on a layer, undefined = as on the front
+  const padstack = (g) => { const l = children(child(g, "padstack") || [], "layer"); return (n) => l.find((x) => x[1] === n) || (n === "F.Cu" || n === "B.Cu" ? undefined : l.find((x) => x[1] === "Inner")); };
+  // KiCad can leave out the ring around a hole on the layers where nothing reaches it ("connected layers only"): there only the wall of the hole is left.
+  const loose = [];
+  function mayMiss(g, from, o, L, ends, wall) {   // the items from this number on are the rings of the pad or via g
+    const on = (n) => { const c = child(g, n); return !!c && c[1] !== "no"; };
+    const only = on("start_end_only"), keep = only || on("keep_end_layers"), list = child(g, "zone_layer_connections");   // the layers where a zone reaches it
+    if (!only && !on("remove_unused_layers")) return;
+    const rings = L.filter((l) => !(keep && ends.includes(l))).map((l) => ({ o, l, wall, there: !only && !!list && list.includes(l), never: only }));
+    for (let i = from; i < items.length; i++) { const r = rings.find((r) => r.l === items[i].layer); if (r) items[i].ring = r; }
+    for (const r of rings) { loose.push(r); add(o, r.l, wall); }
+  }
   const pads = [], parts = [];
   for (const fp of children(root, "footprint").concat(children(root, "module"))) {
     const at = child(fp, "at") || ["at", 0, 0], turn = num(at[3] || 0) || 0;
@@ -238,23 +298,34 @@ function copperGroups(root) {
     for (const pad of children(fp, "pad")) {
       const pos = child(pad, "at");
       if (!pos || pad[2] === "np_thru_hole") continue;
-      const size = child(pad, "size") || [0, 0, 0], w = num(size[1]), h = num(size[2] || size[1]);
       const c = toBoard({ x: num(pos[1]), y: num(pos[2]) }), deg = num(pos[3] || 0) || 0;
       const L = expand(child(pad, "layers") || []);
-      const drill = child(pad, "drill"), hole = drill ? num(isList(drill[1]) ? 0 : drill[1] === "oval" ? drill[2] : drill[1]) || 0 : 0;
-      const ruled = child(pad, "remove_unused_layers"), removed = ruled && ruled[1] !== "no";
-      const rr = child(pad, "roundrect_rratio");
+      const drill = child(pad, "drill"), slot = !!drill && drill[1] === "oval", hole = drill ? num(isList(drill[1]) ? 0 : slot ? drill[2] : drill[1]) || 0 : 0;
+      const hole2 = slot && !isList(drill[3]) && num(drill[3]) || hole, reach = rotate(Math.max(0, hole - hole2) / 2, Math.max(0, hole2 - hole) / 2, deg);
+      const names2 = (child(pad, "layers") || []).slice(1), open = ["F", "B"].filter((f) => names2.some((n) => n === "*.Mask" || n === "F&B.Mask" || n === f + ".Mask"));   // sides without solder mask over the pad
       const net = netOf(pad, names);
       owners.push({ kind: "pad", net });
-      const o = owners.length - 1;
-      const s = padShape(pad[3], c, w, h, deg, rr ? num(rr[1]) : 0.25), area = w * h;
-      for (const l of L) add(o, l, removed && l !== "F.Cu" && l !== "B.Cu" && hole ? { kind: "cap", a: c, b: c, r: hole / 2 + 0.05 } : s);
-      pads.push({ owner: o, ref, num: pad[1], net, c, area, layers: L, side, fpAt: { x: num(at[1]), y: num(at[2]), rot: turn } });
+      const o = owners.length - 1, from = items.length;
+      const look = (own, on) => {   // the pad's copper on these layers. own: how it looks there, if it is not the same everywhere
+        const as = own || pad, size = child(as, "size") || child(pad, "size") || [0, 0, 0], w = num(size[1]), h = num(size[2] || size[1]), shape = own ? (child(own, "shape") || pad.slice(2))[1] : pad[3];
+        const shift = own ? child(own, "offset") : drill && child(drill, "offset"), q0 = shift ? rotate(num(shift[1]), num(shift[2]), deg) : { x: 0, y: 0 }, mid = { x: c.x + q0.x, y: c.y + q0.y };   // the copper may sit beside its hole
+        const custom = shape === "custom", kind = custom ? (child(child(as, "options") || [], "anchor") || [])[1] || "rect" : shape;
+        const rr = child(as, "roundrect_rratio"), cr = child(as, "chamfer_ratio"), at = child(as, "chamfer"), lean = child(as, "rect_delta"), m = Math.min(w, h);
+        const s = padShape(kind, mid, w, h, deg, m * (rr ? num(rr[1]) : 0.25), kind === "roundrect" && cr && at ? { size: m * num(cr[1]), names: at } : null, lean && [num(lean[1]), num(lean[2])]);
+        if (custom && on.length) for (const g of child(as, "primitives") || []) if (isList(g)) drawing(g, (p) => { const q = rotate(p.x, p.y, deg); return { x: c.x + q.x, y: c.y + q.y }; }, () => o, on);
+        for (const l of on) add(o, l, s);
+        return { s, mid, area: w * h };
+      };
+      const other = padstack(pad), front = look(null, L.filter((l) => !other(l))), back = other("B.Cu");
+      for (const l of L) if (other(l)) look(other(l), [l]);
+      const drilled = hole ? { a: { x: c.x - reach.x, y: c.y - reach.y }, b: { x: c.x + reach.x, y: c.y + reach.y }, r: Math.min(hole, hole2) / 2 } : null;
+      if (drilled) mayMiss(pad, from, o, L, ["F.Cu", "B.Cu"], { kind: "cap", a: drilled.a, b: drilled.b, r: drilled.r });
+      pads.push({ owner: o, ref, num: pad[1], net, c, ...front, back: back && L.includes("B.Cu") ? look(back, []) : front, layers: L, open, hole: drilled, side, fpAt: { x: num(at[1]), y: num(at[2]), rot: turn } });
     }
   }
   for (const g of root) if (isList(g)) drawing(g, (p) => p, () => { owners.push({ kind: "drawing", net: "" }); return owners.length - 1; });
   let tracks = 0, vias = 0, zones = 0, unfilled = [];
-  for (const g of root) {
+  for (const g of root.concat(...children(root, "footprint").map((f) => children(f, "zone")))) {   // a part can bring its own zones, written in the board's coordinates
     if (!isList(g)) continue;
     const k = head(g);
     if (k === "segment" || k === "arc") {
@@ -270,21 +341,24 @@ function copperGroups(root) {
       const a = child(g, "at"), sz = child(g, "size"), ly = child(g, "layers") || [], dr = child(g, "drill");
       const c = { x: num(a[1]), y: num(a[2]) }, ends = ly.slice(1).filter((n) => cu.includes(n));
       const L = ends.length === 2 ? span(ends[0], ends[1]) : cu;
-      const ruled = child(g, "remove_unused_layers"), removed = ruled && ruled[1] !== "no";
       owners.push({ kind: "via", net: netOf(g, names) });
-      const o = owners.length - 1;
-      for (const l of L) add(o, l, { kind: "cap", a: c, b: c, r: removed && l !== ends[0] && l !== ends[1] ? num(dr ? dr[1] : 0.3) / 2 + 0.05 : num(sz[1]) / 2 });
+      const o = owners.length - 1, from = items.length;
+      const other = padstack(g), wide = (l) => num((child(other(l) || [], "size") || sz)[1]) / 2;
+      for (const l of L) add(o, l, { kind: "cap", a: c, b: c, r: wide(l) });
+      mayMiss(g, from, o, L, ends, { kind: "cap", a: c, b: c, r: num(dr ? dr[1] : 0.3) / 2 });
       vias++;
     } else if (k === "zone") {
       const fills = children(g, "filled_polygon");
       const zl = child(g, "layer") || child(g, "layers") || [];
-      const keep = child(g, "keepout");
-      if (keep || !zl.slice(1).some((n) => cu.includes(n))) continue;
+      const keep = child(g, "keepout"), on = expand(zl.slice(1));   // one zone can lie on several layers: "F&B.Cu", "*.Cu"
+      if (keep || !on.length) continue;
+      // KiCad 5 and older drew the outline of a fill with a pen as wide as the zone's least thickness: the copper reaches half of it further
+      const pen = child(g, "min_thickness"), flat = child(g, "filled_areas_thickness"), grow = pen && version < 20250000 && !(flat && flat[1] === "no") ? num(pen[1]) / 2 : 0;
       const net = netOf(g, names);
       if (!fills.length) { if (net) unfilled.push(net); continue; }
       for (const f of fills) {
         const l = child(f, "layer"), ptsNode = child(f, "pts");
-        if (!l || !ptsNode) continue;
+        if (!ptsNode) continue;
         const pts = [];
         for (const q of ptsNode) {
           if (head(q) === "xy") pts.push({ x: num(q[1]), y: num(q[2]) });
@@ -292,10 +366,23 @@ function copperGroups(root) {
         }
         if (pts.length < 3) continue;
         owners.push({ kind: "zone", net });
-        add(owners.length - 1, l[1], { kind: "poly", pts });
+        add(owners.length - 1, l ? l[1] : on[0], { kind: "poly", pts, grow });   // KiCad 5: one layer for each zone, not repeated at the fill
       }
       zones++;
     }
+  }
+
+  // which of the loose rings are there: a zone reaches it (KiCad lists those layers), or a track, a via or a pad of its net reaches the hole on that layer
+  if (loose.length) {
+    const same = new Map(), key = (l, o) => l + "|" + owners[o].net;
+    for (const it of items) if (!it.ring && /track|via|pad/.test(owners[it.owner].kind)) { const k = key(it.layer, it.owner); if (!same.has(k)) same.set(k, []); same.get(k).push(it); }
+    for (const r of loose) if (!r.there && !r.never) {
+      const b = box(r.wall);
+      r.there = (same.get(key(r.l, r.o)) || []).some((it) => it.owner !== r.o && it.b[0] <= b[2] && it.b[2] >= b[0] && it.b[1] <= b[3] && it.b[3] >= b[1] && shapeDist(it.s, r.wall) <= TOUCH);
+    }
+    items = items.filter((it) => !it.ring || it.ring.there);
+    const gone = new Set(loose.filter((r) => !r.there).map((r) => r.o + r.l));
+    for (const p of pads) { p.bare = p.layers.filter((l) => gone.has(p.owner + l)); p.layers = p.layers.filter((l) => !p.bare.includes(l)); }   // no ring: nothing for a needle
   }
 
   // join: a grid of 2 mm cells per layer, then exact checks
@@ -309,7 +396,7 @@ function copperGroups(root) {
       const P = it.s.pts;
       it.bands = bandIndex(P);
       for (let i = 0; i < P.length; i++) {
-        const e = { owner: it.owner, layer: it.layer, s: { kind: "cap", a: P[i], b: P[(i + 1) % P.length], r: 0 }, edgeOf: n };
+        const e = { owner: it.owner, layer: it.layer, s: { kind: "cap", a: P[i], b: P[(i + 1) % P.length], r: it.s.grow || 0 }, edgeOf: n };
         e.b = box(e.s);
         zoneEdges.push(e);
       }
@@ -434,7 +521,7 @@ function crossCheck(cop, co) {
     for (const q of co.pads) put(Fi, q.ref + "." + q.pin, { x: q.x, y: q.y, rot: 0, net: q.net });
   } else {
     for (const p of cop.parts) if (p.ref && p.ref !== "?") put(L, p.ref, { x: p.x, y: -p.y, rot: p.rot });
-    for (const q of co.parts) put(Fi, q.ref, { x: q.x, y: q.y, rot: q.rot });
+    for (const q of co.parts) if (q.ref) put(Fi, q.ref, { x: q.x, y: q.y, rot: q.rot });
   }
   const one = [...Fi].filter(([k, v]) => v.length === 1 && L.has(k) && L.get(k).length === 1);
   const sx = median(one.map(([k, v]) => v[0].x - L.get(k)[0].x)), sy = median(one.map(([k, v]) => v[0].y - L.get(k)[0].y));
@@ -473,7 +560,80 @@ function crossCheck(cop, co) {
     text: ok ? `${pairs.length} ${co.kind === "pads" ? "pads" : "parts"} agree with the layout (worst ${worst.toFixed(3)} mm).` : `The coordinate file and the layout do not agree: ${moved.length} moved, ${missingInLayout.length} not in the layout. They are probably from different versions of the board.` };
 }
 
-// -> { w, h, pads: [{ name, net, design, x, y }], other, routing, cop } : mm from the front left corner of the board as it lies in the clamp.
+// Where a needle has to come down on a pad, and how far off it may land there (mm). On a bare board the holes are open: a needle's
+// head (a cone, 1 to 1.3 mm wide) sits well on the rim of a small hole, but drops into a large one. There it goes beside the hole.
+const HEAD = 0.5, NEAR_EDGE = 0.6;
+function needleSpot(p, middle) {
+  const s = p.s, h = p.hole, deep = h ? h.r - HEAD : 0;
+  const copper = (q) => {   // how far q is inside the pad's copper
+    if (s.kind === "cap") return s.r - ptSeg(q, s.a, s.b);
+    let m = Infinity;
+    for (let i = 0; i < s.pts.length; i++) m = Math.min(m, ptSeg(q, s.pts[i], s.pts[(i + 1) % s.pts.length]));
+    return (inside(q, s.pts) ? m : -m) + (s.grow || 0);
+  };
+  if (deep <= 0) return { x: p.mid.x, y: p.mid.y, room: copper(p.mid) };
+  const b = box(s), spots = [], n = 48;
+  let best = 0, ring = 0;
+  for (let i = 0; i <= n; i++)
+    for (let j = 0; j <= n; j++) {
+      const q = { x: b[0] + ((b[2] - b[0]) * i) / n, y: b[1] + ((b[3] - b[1]) * j) / n }, c = copper(q);
+      if (c <= 0) continue;
+      const d = ptSeg(q, h.a, h.b), room = Math.min(c, d - deep);
+      ring = Math.max(ring, Math.min(c, d - h.r));
+      if (room > 0) { spots.push([room, q]); best = Math.max(best, room); }
+    }
+  if (ring < 0.04) return null;   // no copper around the hole
+  const good = spots.filter((q) => q[0] > best - 0.03).sort((q, r) => Math.hypot(q[1].x - middle.x, q[1].y - middle.y) - Math.hypot(r[1].x - middle.x, r[1].y - middle.y))[0];
+  return { x: good[1].x, y: good[1].y, room: good[0] };
+}
+// Is a point on the board? Rays to all four sides have to agree, so one gap in a drawn outline does no harm.
+function offBoard(p, segs) {
+  let n = 0;
+  for (const [u, v, up] of [["x", "y", 1], ["x", "y", -1], ["y", "x", 1], ["y", "x", -1]]) {
+    let c = false;
+    for (const { a, b } of segs) if ((a[v] > p[v]) !== (b[v] > p[v])) { const at = ((b[u] - a[u]) * (p[v] - a[v])) / (b[v] - a[v]) + a[u]; if (up > 0 ? at > p[u] : at < p[u]) c = !c; }
+    if (!c) n++;
+  }
+  return n === 4;
+}
+// The four clamp pads press on the middle of each side, their lips hold the board down beside it, and the tester feels for the edges there.
+// b: a board from readBoard, turn = 1: a quarter turn to the left. -> why the clamp cannot hold it, in words.
+// The list's .eye is true if it can, but the sides are not straight (a round board): such a board can lie turned and is lined up by eye.
+function holdProblems(b, turn) {
+  const W = turn ? b.h : b.w, H = turn ? b.w : b.h, loose = [], out = [];
+  out.eye = false;
+  const at = ([x, y]) => (turn ? { x: b.h / 2 - y, y: x - b.w / 2 } : { x: x - b.w / 2, y: y - b.h / 2 });
+  const segs = b.outline.map(([p, q]) => [at(p), at(q)]);
+  const depth = (v, dir, half, t) => {   // how far the board is cut back at t, seen from one side
+    const u = v === "x" ? "y" : "x";
+    let d = Infinity;
+    for (const [p, q] of segs) if ((p[v] > t) !== (q[v] > t)) d = Math.min(d, half - dir * (((q[u] - p[u]) * (t - p[v])) / (q[v] - p[v]) + p[u]));
+    return d;
+  };
+  for (const [name, v, dir, half, sign] of [["front", "x", -1, H / 2, -1], ["back", "x", 1, H / 2, 1], ["left", "y", -1, W / 2, -1], ["right", "y", 1, W / 2, 1]]) {
+    let held = 0, lip = 0, all = 0;
+    for (let t = 5; t <= 29; t += 2) { const d = depth(v, dir, half, sign * t + 0.013); all++; if (d < 0.5) held++; if (d < 1) lip++; }
+    const pressed = [1, -1].every((s) => [0, 3, 6, 9, 12].some((t) => depth(v, dir, half, s * t + 0.013) < 0.5));
+    if (lip < 2 || !pressed) loose.push(name);
+    else if (held < all * 0.4 || (half + 3 <= 75 && [-1, 0, 1].some((k) => depth(v, dir, half, -sign * 15 + k + 0.013) > 0.4))) out.eye = true;
+  }
+  const words = (l) => l.join(", ").replace(/, ([^,]*)$/, " and $1");
+  if (loose.length) out.push(`the clamp cannot hold it at the ${words(loose)}, where the outline is cut back near the middle of the side`);
+  return out;
+}
+// Two pads for lining a board up by eye: one for each arm, as far apart as possible, away from the middle line and the ends of the arms' reach.
+function eyePads(pads, w, h, turn) {
+  const side = [[], []];
+  let best = null, far = 25;
+  pads.forEach((p, i) => {
+    const x = turn ? h / 2 - p.y : p.x - w / 2, y = turn ? p.x - w / 2 : p.y - h / 2, s = (x + y) / Math.SQRT2;
+    if (Math.abs(x) <= 71 && Math.abs(y) <= 71 && Math.abs(s) >= 8) side[s < 0 ? 0 : 1].push([i, x, y]);
+  });
+  for (const a of side[0]) for (const b of side[1]) { const d = Math.hypot(a[1] - b[1], a[2] - b[2]); if (d > far) { far = d; best = [a[0], b[0]]; } }
+  return best;
+}
+
+// -> { w, h, pads: [{ name, net, design, x, y, room }], other, left, routing, cop } : mm from the front left corner of the board as it lies in the clamp.
 // net: the pads the routed copper really joins (tracks, vias, filled zones), design: the net name in KiCad.
 // bottom = true: the board lies with its bottom side up (turned over like a page, left and right change places).
 function readBoard(text, bottom) {
@@ -488,18 +648,75 @@ function readBoard(text, bottom) {
   if (!o) throw new Error("No board outline (Edge.Cuts) in this file");
   const w = Math.round(o.width * 10) / 10, h = Math.round(o.height * 10) / 10;   // the outline's box: the four pads touch its outermost points
   if (w < 60 || w > 160 || h < 60 || h > 160) throw new Error(`This board is ${w} x ${h} mm. The tester holds 60 to 160 mm each way`);
-  const cop = copperGroups(root), want = bottom ? "B.Cu" : "F.Cu", found = new Map();
+  const cop = copperGroups(root), want = bottom ? "B.Cu" : "F.Cu", found = new Map(), middle = { x: (o.minX + o.maxX) / 2, y: (o.minY + o.maxY) / 2 };
+  const noRing = [];
   let other = 0, count = 0;
-  for (const p of cop.pads) {
-    if (!p.layers.includes(want)) { if (p.layers.includes(bottom ? "F.Cu" : "B.Cu")) other++; continue; }
+  for (const q of cop.pads) {
+    const p = bottom ? { ...q, ...q.back } : q;
+    if (!p.layers.includes(want)) { if (p.layers.includes(bottom ? "F.Cu" : "B.Cu")) other++; if (p.bare && p.bare.includes(want)) noRing.push(p.ref + "." + p.num); continue; }
     count++;
     const name = p.ref + "." + p.num, key = p.num !== "" ? name + "|" + p.group : "#" + count, before = found.get(key);   // a pad drawn in several pieces counts once
-    if (!before || p.area > before.area) found.set(key, p);
+    const spot = p.open.includes(want[0]) ? needleSpot(p, middle) : null;
+    const why = !p.open.includes(want[0]) ? "covered" : !spot ? "bare" : spot.x < o.minX || spot.x > o.maxX || spot.y < o.minY || spot.y > o.maxY ? "outside" : "";
+    if (!before || (before.why && !why) || (!before.why === !why && p.area > before.p.area)) found.set(key, { p, spot, why });
   }
-  const pads = [...found.values()].map((p) => ({ name: p.ref + "." + p.num, net: p.group, design: p.net || "no net", x: bottom ? o.maxX - p.c.x : p.c.x - o.minX, y: o.maxY - p.c.y }));
-  if (pads.length < 2) throw new Error("Fewer than two pads on this side");
+  let list = [...found.values()];
+  const once = new Map();   // a line that was drawn twice counts once
+  for (const s of o.segments) { const e = [s.a, s.b].map((q) => q.x.toFixed(2) + "," + q.y.toFixed(2)).sort().join(" "); if (!once.has(e)) once.set(e, s); }
+  const off = list.filter((f) => !f.why && offBoard(f.spot, [...once.values()]));   // in a cut-out, or beside a board that is not a rectangle
+  if (off.length < list.length * 0.6) for (const f of off) f.why = "outside";       // more than that: the outline cannot be trusted
+  for (const f of list) if (!f.why && o.segments.some((s) => ptSeg(f.spot, s.a, s.b) < NEAR_EDGE)) f.why = "edge";
+  const here = new Set(list.map((f) => f.p.ref + "." + f.p.num));   // a pad can have extra holes of the same name (under a chip): it is listed only if nothing of it is there
+  const left = { covered: [], bare: [...new Set(noRing)].filter((n) => !here.has(n)), outside: [], edge: [] };   // pads a needle cannot touch
+  for (const f of list) if (f.why) left[f.why].push(f.p.ref + "." + f.p.num);
+  list = list.filter((f) => !f.why);
+  const pads = list.map(({ p, spot }) => ({ name: p.ref + "." + p.num, net: p.group, design: p.net || "no net", x: bottom ? o.maxX - spot.x : spot.x - o.minX, y: o.maxY - spot.y, room: Math.round(spot.room * 100) / 100 }));
+  if (pads.length < 2) throw new Error(count > 1 ? "Fewer than two pads on this side can be touched" : "Fewer than two pads on this side");
   if (pads.length > 400) throw new Error(`${pads.length} pads: at most 400`);
   const routing = { tracks: cop.tracks, vias: cop.vias, zones: cop.zones, layers: cop.layers, split: cop.split, merged: cop.merged, unfilled: cop.unfilled };
-  return { w, h, pads, other, routing, cop, outline: o.segments.map((s) => [s.a, s.b].map((q) => [+(bottom ? o.maxX - q.x : q.x - o.minX).toFixed(2), +(o.maxY - q.y).toFixed(2)])) };
+  return { w, h, pads, other, left, routing, cop, outline: o.segments.map((s) => [s.a, s.b].map((q) => [+(bottom ? o.maxX - q.x : q.x - o.minX).toFixed(2), +(o.maxY - q.y).toFixed(2)])) };
+}
+
+// What the results mean, in plain words. P: pads {name, net, x, y}; R: results [pad, pad, should connect, connects, 1 good 2 bad 3 skipped, reason]
+// Fixed rules, no guessing: an open net is split into the pieces that still hold together, shorted nets are gathered, and the closest place is named.
+function diagnose(P, R, finished) {
+  const out = [], names = (l) => l.slice(0, 6).map(i => P[i] ? P[i].name : 'pad ' + i).join(', ') + (l.length > 6 ? ' and ' + (l.length - 6) + ' more' : '');
+  const joiner = () => { const g = new Map(), root = k => { if (!g.has(k)) g.set(k, k); while (g.get(k) !== k) k = g.get(k); return k; }; return { root, join: (a, b) => g.set(root(a), root(b)), keys: () => [...g.keys()] }; };
+  const net = i => P[i] ? P[i].net : '?', far = (a, b) => P[a] && P[b] ? Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y) : 1e9;
+  const closest = (A, B) => { let m = [1e9]; for (const a of A) for (const b of B) { const d = far(a, b); if (d < m[0]) m = [d, a, b]; } return m; };
+  const groups = j => { const m = new Map(); for (const k of j.keys()) { const r = j.root(k); if (!m.has(r)) m.set(r, []); m.get(r).push(k); } return [...m.values()]; };
+  // opens: pads that reach each other are one piece, bad tests are the gaps between pieces. The piece with the most gaps explains them with a single break.
+  const o = joiner(), gaps = [];
+  for (const [a, b, want, , res] of R) if (want && res !== 3) { o.root(a); o.root(b); if (res === 1) o.join(a, b); else gaps.push([a, b]); }
+  const piece = new Map(groups(o).map(g => [o.root(g[0]), g.sort((a, b) => a - b)]));
+  let left = gaps.map(([a, b]) => [o.root(a), o.root(b)]).filter(([a, b]) => a !== b);
+  while (left.length) {
+    const n = new Map(); let c = -1;
+    for (const g of left) for (const k of g) n.set(k, (n.get(k) || 0) + 1);
+    for (const [k, v] of n) if (c < 0 || v > n.get(c) || (v === n.get(c) && piece.get(k).length < piece.get(c).length)) c = k;
+    const others = left.filter(g => g.includes(c)).map(g => piece.get(g[0] === c ? g[1] : g[0])); left = left.filter(g => !g.includes(c));
+    const A = piece.get(c), B = others.flat(), [d, a, b] = closest(A, B), many = others.length > 1, apart = d < 1e9 ? `, ${d.toFixed(1)} mm apart` : '';
+    out.push({ kind: 'bad', title: `Open in ${net(A[0])}:`, pads: A, text: (A.length > 1
+      ? `${names(A)} hold together, but do not reach ${names(B)}. Look for a broken track or via between ${names([a])} and ${names([b])}${apart}.`
+      : B.length === 1 ? `${names(A)} and ${names(B)} do not reach each other${apart}. Look at both pads and follow the track between them, with its vias.`
+      : `${names(A)} does not reach ${names(B)}. Look at the pad itself and at the track or via that leaves it. The nearest pad it should reach is ${names([b])}${d < 1e9 ? `, ${d.toFixed(1)} mm away` : ''}.`)
+      + (many ? ` One break there explains ${others.length} bad tests. The others were not measured against each other, so test again after the repair.` : '') });
+  }
+  // shorts: nets that are joined
+  const s = joiner(), at = new Map();
+  for (const [a, b, want, is, res] of R) if (!want && res === 2) { s.join(net(a), net(b)); }
+  P.forEach((p, i) => { if (!at.has(p.net)) at.set(p.net, []); at.get(p.net).push(i); });
+  for (const g of groups(s)) {
+    let m = [1e9];
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const c = closest(at.get(g[i]) || [], at.get(g[j]) || []); if (c[0] < m[0]) m = c; }
+    out.push({ kind: 'bad', title: `Short between ${g.slice(0, 6).join(' and ')}${g.length > 6 ? ' and ' + (g.length - 6) + ' more' : ''}:`, pads: m.slice(1), text: 'copper or dirt joins them where it should not.' +
+      (m[0] < 1e9 ? ` They come closest at ${names([m[1]])} and ${names([m[2]])}, ${m[0].toFixed(1)} mm apart: look there first.` : '') + (g.length > 2 ? ' One bridge can join all of them.' : '') });
+  }
+  const why = new Map(); for (const x of R) if (x[4] === 3) why.set(x[5] || 'no reason given', (why.get(x[5] || 'no reason given') || 0) + 1);
+  for (const [t, n] of why) out.push({ kind: 'warn', title: `${n} ${n === 1 ? 'test' : 'tests'} not probed:`, pads: [], text: t + '.' });
+  if (!R.some(x => x[4] === 2)) out.unshift(finished ? { kind: R.some(x => x[4] === 1) ? 'good' : 'warn', title: R.some(x => x[4] === 1) ? 'No faults found.' : 'Nothing could be measured.', pads: [], text: why.size ? 'The tests below could not be made: check them with a multimeter.' : 'Every tested connection is as it should be.' }
+    : { kind: 'info', title: 'No faults so far.', pads: [], text: 'The test is still running or was stopped early.' });
+  else out.push({ kind: 'info', title: 'Before you repair:', pads: [], text: 'check each place with a multimeter. A dirty pad can look like an open. Test the board again after the repair.' });
+  return out;
 }
 )BOARD";

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flash and test the V2 tester</title>
 <style>
-:root{--bg:#0f1012;--s1:#17181b;--s2:#1f2024;--s3:#2a2b30;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--ink:#ececec;--soft:#a3a3a3;--faint:#6f7177;--acc:#4c8dff;--good:#0aac23;--goodT:#53c556;--warn:#fbb315;--warnT:#fbb315;--bad:#dc3c3d;--badT:#ff6b6b}
-[data-theme=light]{--bg:#f3f4f6;--s1:#fff;--s2:#f7f8fa;--s3:#eceef2;--line:rgba(11,11,11,.10);--line2:rgba(11,11,11,.18);--ink:#0b0b0b;--soft:#55595f;--faint:#8a8f96;--acc:#1f6feb;--goodT:#006c10;--warnT:#8a5a00;--badT:#b3261e}
+:root{color-scheme:dark;--bg:#0f1012;--s1:#17181b;--s2:#1f2024;--s3:#2a2b30;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--ink:#ececec;--soft:#a3a3a3;--faint:#6f7177;--acc:#4c8dff;--good:#0aac23;--goodT:#53c556;--warn:#fbb315;--warnT:#fbb315;--bad:#dc3c3d;--badT:#ff6b6b}
+[data-theme=light]{color-scheme:light;--bg:#f3f4f6;--s1:#fff;--s2:#f7f8fa;--s3:#eceef2;--line:rgba(11,11,11,.10);--line2:rgba(11,11,11,.18);--ink:#0b0b0b;--soft:#55595f;--faint:#8a8f96;--acc:#1f6feb;--goodT:#006c10;--warnT:#8a5a00;--badT:#b3261e}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 .top{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--s1);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
 .top b{flex:1}.estop{height:40px;padding:0 18px;border:0;border-radius:9px;background:var(--bad);color:#fff;font-weight:750;letter-spacing:.6px;cursor:pointer}
@@ -27,7 +27,7 @@ input[type=number]{height:36px;width:80px;padding:0 8px;border:1px solid var(--l
 </style>
 </head>
 <body>
-<div class="top"><b>Bare Board Tester V2 · Flash and test</b><span class="soft" id="conn">Not connected</span><button class="btn" id="disc" hidden>Disconnect</button><button class="estop" id="stop" title="Stops every motor (key: Esc)">EMERGENCY STOP</button></div>
+<div class="top"><b>Bare Board Tester V2 · Flash and test</b><span class="soft" id="conn">Not connected</span><button class="btn" id="disc" hidden>Disconnect</button><button class="estop" id="stop" title="Switches every motor off at once (key: Esc)">EMERGENCY STOP</button></div>
 <main>
 <h1>Plug in, flash, test</h1>
 <p class="sub">Plug the ESP32 of the tester into this computer with a USB cable and switch on the 5 V motor supply. Use Chrome or Edge on a computer: only they can reach a USB port from a web page. Afterwards the <a href="../dashboard/" style="color:var(--acc)">dashboard</a> runs the board tests over the same cable, no Wi-Fi needed.</p>
@@ -53,7 +53,7 @@ input[type=number]{height:36px;width:80px;padding:0 8px;border:1px solid var(--l
 <div class="row" style="margin-top:12px"><label class="soft">Width <input type="number" id="w" value="100" min="60" max="160"></label><label class="soft">Depth <input type="number" id="h" value="100" min="60" max="160"></label><button class="btn" id="open">Open the clamp</button><span class="faint">Close and the full set-up are on the dashboard.</span></div></div>
 <p class="faint">Nothing on this page sends a board coordinate. Arm moves and the set-up steps are on the dashboard, where the firmware checks every limit.</p>
 </main>
-<script src="../shared/link.js?v=6"></script>
+<script src="../shared/link.js?v=7"></script>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -72,26 +72,33 @@ function check(text) { const li = document.createElement('li'); li.innerHTML = `
 $('go').onclick = async () => {
   list.textContent = '';
   let c = check('The ESP32 answers on the USB port and runs the V2 firmware.');
-  try { if (Link.mode !== 'usb') await Link.connect(); c(true); } catch (e) { c(false, '– ' + e.message); return; }
-  const s = await Link.status();
+  let h; try { h = await Link.connect(); c(true); } catch (e) { c(false, '– ' + e.message); return; }
+  check('It has the newest firmware.')(h.old ? null : true, h.old ? '– no, an older version. Press “Install the V2 firmware” above, and say No to erasing: the saved set-up stays.' : `– version ${h.fw}.`);
+  let s; try { s = await Link.status(); } catch (e) { check('The tester answers a second time.')(false, '– no answer. Press Connect and check again.'); return; }
   check('All motors are off after start-up, as they should be.')(s.us.every(u => !u), s.us.some(u => u) ? '– some motor already has a signal.' : '');
   check('Probe heights saved.')(s.up[0] && s.up[1] && s.down[0] && s.down[1] ? true : null, s.heights ? '' : '– not yet: set them on the dashboard (Set-up).');
-  check('Both arms calibrated with the cross sheet.')(s.calibrated[0] && s.calibrated[1] ? true : null, s.calibrated[0] && s.calibrated[1] ? `– worst miss ${Math.max(...s.fit).toFixed(1)}°.` : '– not yet: Calibrate on the dashboard.');
+  check('Both arms calibrated with the cross sheet.')(s.calibrated[0] && s.calibrated[1] ? true : null, s.calibrated[0] && s.calibrated[1] ? s.miss ? `– the crosses fit together: ${Math.max(...s.miss).toFixed(2)} mm.` : '' : '– not yet: Calibrate on the dashboard.');
+  const dead = (s.raw || []).map((v, i) => v == null ? ['left front motor (channel 0)', 'left back motor (channel 1)', 'right back motor (channel 2)', 'right front motor (channel 3)'][i] : '').filter(Boolean);
+  if (s.raw) check('The four angle sensors answer.')(dead.length ? null : true, dead.length ? `– ${4 - dead.length} of 4. No answer or no magnet: ${dead.join(', ')}.` : '');
+  const held = (s.touch || []).map((v, i) => v ? ['left', 'right'][i] : '').filter(Boolean);
+  if (s.touch) check('The two touch sensors read “free” while the probes hang free.')(held.length ? null : true, held.length ? `– the ${held.join(' and the ')} one reads “touching”: not connected yet, or its beam is blocked.` : '');
   const t = check('Probe wires: the tips are apart now, so the tester must read “not connected”.');
   try { const d = await Link.cmd({ do: 'touch' }); if (d.error) t(null, '– not yet: the tester checks the probe wires after the set-up (Set-up on the dashboard).'); else t(d.connected === false, d.connected ? '– it reads connected: check the probe wires for a short, or keep the tips apart.' : ''); } catch (e) { t(false, '– no answer.'); }
   $('log').textContent = Link.log.join('\n').replace(/Password:.*$/m, 'Password:   (hidden here)') || '–';
 };
 $('disc').onclick = () => Link.close();
-$('stop').onclick = () => Link.cmd({ do: 'stop' }).catch(() => {});
+$('stop').onclick = () => Link.cmd({ do: 'off' }).catch(() => {});
 addEventListener('keydown', e => { if (e.key === 'Escape') $('stop').onclick(); });
-$('alloff').onclick = () => Link.cmd({ do: 'off' });
+addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.v2usb === 'off') $('stop').onclick(); });   // Esc pressed in the page around this one
+$('alloff').onclick = $('stop').onclick;
+const ask = async o => { try { return await Link.cmd(o); } catch (e) { return { error: 'The tester does not answer. Press Connect and check again.' }; } };
 $('motors').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
-  const d = b.dataset.c !== undefined ? await Link.cmd({ do: 'centre', n: +b.dataset.c }) : await Link.cmd({ do: 'lift', side: +b.dataset.lift, x: +b.dataset.x });
+  const d = b.dataset.c !== undefined ? await ask({ do: 'centre', n: +b.dataset.c }) : await ask({ do: 'lift', side: +b.dataset.lift, x: +b.dataset.x });
   if (d.error) alert(d.error);
 };
-$('touch').onclick = async () => { const d = await Link.cmd({ do: 'touch' }); $('touchOut').textContent = d.error || (d.connected ? 'Connected: the tips touch, the probe wires work.' : 'Not connected.'); };
-$('open').onclick = async () => { const d = await Link.cmd({ do: 'open', w: +$('w').value, h: +$('h').value }); if (d.error) alert(d.error); };
+$('touch').onclick = async () => { const d = await ask({ do: 'touch' }); $('touchOut').textContent = d.error || (d.connected ? 'Connected: the tips touch, the probe wires work.' : 'Not connected.'); };
+$('open').onclick = async () => { const d = await ask({ do: 'open', w: +$('w').value, h: +$('h').value }); if (d.error) alert(d.error); };
 setInterval(async () => { if (Link.mode !== 'usb') return; try { const s = await Link.status(); s.us.forEach((u, i) => $('u' + i).textContent = u ? u + ' µs' : 'off'); } catch (e) {} }, 700);
 document.querySelector('esp-web-install-button').addEventListener('click', () => { Link.close(); Link.freeOthers(); }, true);   // the flasher needs the port to itself
 </script>

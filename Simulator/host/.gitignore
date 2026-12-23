@@ -1,0 +1,11 @@
+pids/
+runs/
+pt*/
+*.err
+*.o
+plan_t*.*
+plan_seed.h
+moves_dump.txt
+moves_dump.elf
+world/last_run_*.json
+o.txt

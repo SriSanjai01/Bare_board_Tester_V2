@@ -5,7 +5,7 @@ const camera = new THREE.PerspectiveCamera(32, 1, 10, 6000);
 camera.up.set(0, 0, 1);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 
 view.append(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -23,6 +23,20 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.Shad
 floor.receiveShadow = true; scene.add(floor);
 
 const JOBS = [
+  [/angle sensor/, 'AS5600 angle sensor in the pocket of the bridge. Reads the magnet under it, so the tester knows where the arm really is.'],
+  [/sensor magnet/, 'Small round magnet on top of the crank. The angle sensor above it reads how far it has turned.'],
+  [/touch sensor/, 'ITR9608 light gate on the probe slider. Tells the tester that the needle has landed.'],
+  [/probe flag/, 'Glued on top of the needle holder. Moves into the light gate when the needle touches the board.'],
+  [/probe collar/, 'Glued on the needle holder. A small spring pushes on it and holds the needle down.'],
+  [/pad pin/, 'Pin that locks the clamp pad to its rack.'],
+  [/clamp plate pin/, 'Pin that locks the clamp servo plate under the deck.'],
+  [/bridge pin/, 'Pin that locks the shoulder bridge to its bracket.'],
+  [/head pin/, 'Pin that locks the wrist cap to the probe head.'],
+  [/clip pin/, 'Pin that locks the ESP32 clip to its tray.'],
+  [/clamp horn/, 'Horn of the clamp servo, trimmed to 18 mm. Turns the clamp gear.'],
+  [/lift horn/, 'Horn of the lift servo, trimmed to 10 mm. Turns the lift gear.'],
+  [/horn/, 'Horn of the MG995 servo. Sits in the crank and turns it.'],
+  [/wrist cap/, 'Closes the wrist joint of the probe head.'],
   [/deck with slot/, 'Base deck with the clamp slots. Printed in two halves that join with puzzle tabs.'],
   [/deck plain/, 'Base deck. Joins the slot deck with puzzle tabs.'],
   [/wall wedge|bracket wedge/, 'Wedge pushed in behind a wall or bracket to take out the play.'],
@@ -56,7 +70,7 @@ let explode = 0, mixer = null, action = null, captions = [], playing = false, du
 
 const ld = new THREE.GLTFLoader();
 const get = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.arrayBuffer(); });
-Promise.all([get('model.glb?v=6'), get('test.glb?v=6')]).then(([m, t]) => {
+Promise.all([get('model.glb?v=7'), get('test.glb?v=7')]).then(([m, t]) => {
   ld.parse(m, '', gltf => {
     const root = gltf.scene;
     for (const node of [...root.children[0].children]) {

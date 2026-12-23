@@ -36,9 +36,10 @@ SIDE, END = {c: P.side_wall(c) for c in (True, False)}, {c: P.end_wall(c) for c 
 
 if LX + LY > 0 or RX + RY < 0:
     raise ValueError("Left probe: bottom left half (X + Y at most 0). Right probe: top right half (X + Y at least 0)")
-TIPS, LINE = math.hypot(LX - RX, LY - RY), min(-(LX + LY), RX + RY) / math.sqrt(2)
-if TIPS < TIP_GAP or (LINE < LINE_GAP and TIPS < FAR):
-    raise ValueError(f"The heads could touch: keep the probes {TIP_GAP:g} mm apart and {LINE_GAP:g} mm away from the diagonal")
+TIPS, DEPTH = math.hypot(LX - RX, LY - RY), (RX + RY - LX - LY) / math.sqrt(2)   # the tips from each other, and both together from the diagonal
+NEED = TIP_GAP + (LINE_GAP + max(abs(LX - LY), abs(RX - RY)) ** 2 / 2 / LINE_BEND - TIP_GAP) * max(0, 1 - DEPTH / DEEP)
+if TIPS < NEED:
+    raise ValueError(f"The arms could touch: here the probes have to be at least {NEED:.1f} mm apart, not {TIPS:.1f} mm")
 
 for side, turn, x, y, down in (("Left", 0, LX, LY, LD), ("Right", 180, -RX, -RY, RD)):
     k = solve(x, -y); g = f"{side} arm"; A, B = (-SHX, SHY), (-SHX, -SHY); E, F, M, tip = k["E"], k["F"], k["M"], (x, -y)

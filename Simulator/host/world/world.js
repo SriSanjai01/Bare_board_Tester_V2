@@ -8,10 +8,14 @@ const R2D = 180 / Math.PI;
 
 // ---- arm geometry (same numbers as arm_math.h) ----
 const A = [-246, -54], B = [-246, 54], LEN1 = 120, LEN2 = 196, NOSE = 48;
+const DRAWN = { A, B, ra: LEN1, rb: LEN1, la: LEN2, lb: LEN2, n: NOSE, w: 0 };   // one arm exactly as in the drawing; w: tip beside the line of its long arm
 const PARK = [-45, -45];
 const PINS = [16, 17, 18, 19, 21, 22, 25, 26, 27, 13];
 const ARM_US = 11.11, SMALL_US = 10.56, CLAMP_R = 20, LIFT_MM_PER_DEG = 8 / R2D;
-const LIP = 1.5, LIP_H = 1.4, SPRING = 4.5;   // clamp lip over the board edge and its height above the board; stroke of the floating receptacle (2.5) and the pogo pin (2)
+const NEEDLE_R = 0.65;   // the needle's head: a cone 1.3 mm wide
+const within = (x, y, L) => { let c = false; for (const [p, q] of L) if ((p[1] > y) !== (q[1] > y) && x < p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1])) c = !c; return c; };   // inside these lines?
+const capDist = (x, y, [ax, ay, bx, by]) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0; return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+const LIP = 1.5, LIP_H = 2.3, SPRING = 4.5;   // clamp lip over the board edge and its height above the board; stroke of the floating receptacle (2.5) and the pogo pin (2)
 const CLAMP_MID = (100 / 2 + 8 + 160 / 2 + 3 + 8) / 2;
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -25,20 +29,26 @@ function meet(p, r, q, s, side) {
   const h = side * Math.sqrt(h2);
   return [p[0] + (a * dx - h * dy) / d, p[1] + (a * dy + h * dx) / d];
 }
-function ik(t) {   // crank angles for a left tip, as the firmware does it
-  const e = meet(A, LEN1, t, LEN2 + NOSE, -1); if (!e) return null;
-  const k = LEN2 / (LEN2 + NOSE), m = [e[0] + (t[0] - e[0]) * k, e[1] + (t[1] - e[1]) * k];
-  const f = meet(B, LEN1, m, LEN2, 1); if (!f) return null;
-  return [Math.atan2(e[1] - A[1], e[0] - A[0]) * R2D, Math.atan2(f[1] - B[1], f[0] - B[0]) * R2D];
+function ik(t, g = DRAWN) {   // crank angles for a left tip
+  const e = meet(g.A, g.ra, t, Math.hypot(g.la + g.n, g.w), -1); if (!e) return null;
+  const a = Math.atan2(t[1] - e[1], t[0] - e[0]) - Math.atan2(g.w, g.la + g.n), m = [e[0] + g.la * Math.cos(a), e[1] + g.la * Math.sin(a)];
+  const f = meet(g.B, g.rb, m, g.lb, 1); if (!f) return null;
+  return [Math.atan2(e[1] - g.A[1], e[0] - g.A[0]) * R2D, Math.atan2(f[1] - g.B[1], f[0] - g.B[0]) * R2D];
 }
-function fk(j) {   // joints of a left arm from its crank angles. null = the arm would come apart
-  const e = [A[0] + LEN1 * Math.cos(j[0] / R2D), A[1] + LEN1 * Math.sin(j[0] / R2D)];
-  const f = [B[0] + LEN1 * Math.cos(j[1] / R2D), B[1] + LEN1 * Math.sin(j[1] / R2D)];
-  let m = meet(e, LEN2, f, LEN2, 1), m2 = meet(e, LEN2, f, LEN2, -1);
+function fk(j, g = DRAWN) {   // joints of a left arm from its crank angles. null = the arm would come apart
+  const e = [g.A[0] + g.ra * Math.cos(j[0] / R2D), g.A[1] + g.ra * Math.sin(j[0] / R2D)];
+  const f = [g.B[0] + g.rb * Math.cos(j[1] / R2D), g.B[1] + g.rb * Math.sin(j[1] / R2D)];
+  let m = meet(e, g.la, f, g.lb, 1), m2 = meet(e, g.la, f, g.lb, -1);
   if (!m) return null;
   if (m2[0] > m[0]) m = m2;   // the wrist is on the board side
-  const k = (LEN2 + NOSE) / LEN2;
-  return { e, f, m, tip: [e[0] + (m[0] - e[0]) * k, e[1] + (m[1] - e[1]) * k] };
+  const dx = (m[0] - e[0]) / g.la, dy = (m[1] - e[1]) / g.la, L = g.la + g.n;
+  return { A: g.A, B: g.B, e, f, m, tip: [e[0] + dx * L - dy * g.w, e[1] + dy * L + dx * g.w] };
+}
+// An arm from an old printer: shafts up to 0.5 mm away from the drawing, lengths up to 0.3 mm + 0.3 %, the tip up to 0.3 mm beside
+// the line of its long arm. k = 0: exactly as drawn, 2: twice as bad
+function printedArm(r, k) {
+  const e = v => (r() * 2 - 1) * v * k, s = 1 + e(0.003), len = v => v * s + e(0.3);
+  return { A: [A[0] + e(0.5), A[1] + e(0.5)], B: [B[0] + e(0.5), B[1] + e(0.5)], ra: len(LEN1), rb: len(LEN1), la: len(LEN2), lb: len(LEN2), n: len(NOSE), w: e(0.3) };
 }
 
 // ---- outlines ----
@@ -51,12 +61,12 @@ const NAMES = { crank0: 'steering crank', crank1: 'second crank', head: 'head an
 // pairs inside one arm that are not joined by a pin (joined parts sit at different heights by design)
 const SELF = [['crank0', 'crank1'], ['crank0', 'follower1'], ['crank1', 'head'], ['bridge', 'crank0'], ['bridge', 'head'], ['bridge', 'follower1']];
 function bodiesOf(J, right) {   // every slice of every part of one arm, in the board frame
-  const pts = { A, B, e: J.e, f: J.f, m: J.m, tip: J.tip }, out = {};
+  const pts = { A: J.A, B: J.B, e: J.e, f: J.f, m: J.m, tip: J.tip }, dx = J.B[0] - B[0], dy = J.B[1] - B[1], out = {};
   for (const [k, sl] of Object.entries(G.bodies)) {
     const r = BODY_REF[k];
     out[k] = sl.map(poly => {
       if (!poly.length) return null;
-      let P = r ? place(poly, pts[r[0]], pts[r[1]]) : poly;
+      let P = r ? place(poly, pts[r[0]], pts[r[1]]) : poly.map(([x, y]) => [x + dx, y + dy]);   // the bridge comes with its motor
       if (right) P = P.map(flip);
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -101,18 +111,21 @@ function bodiesGap(X, Y, near) {   // smallest gap between two parts over all he
 class World {
   constructor() { this.flash = {}; this.reset({}); }
 
-  // seed: picks the machine's fitting errors. faults: see the list in `fault`. board: the true board
+  // machine: picks the machine's fitting and printing errors. print: how badly it is printed (1 = old printer, 0 = exact).
+  // seed: the noise. faults: see the list in `fault`. board: the true board
   reset(o) {
     const r = rng(o.machine || 1), u = (a, b) => a + (b - a) * r();   // the machine's own fitting errors: the same machine every time unless asked
     this.r = rng((o.seed || 1) * 7919 + 1);
     this.t = 0; this.events = []; this.measures = []; this.minGap = 1e9; this.minGapAt = null; this.current = 0; this.peakCurrent = 0;
     this.lastCheck = -1e9; this.lastArms = null; this.drive = 0; this.stall = false; this.armsGapNow = 1e9; this.pushMs = 0; this.okPos = null;
-    const park = ik(PARK);
+    const p = rng((o.machine || 1) * 104729 + 17); for (let i = 0; i < 4; i++) p();   // its own numbers: the other errors stay as they were
+    this.geo = [0, 1].map(() => printedArm(p, o.print ?? (o.ideal ? 0 : 1)));
+    const park = [0, 1].map(k => ik(PARK, this.geo[k]));
     this.m = PINS.map((pin, i) => {
       const arm = i < 4, lift = i === 4 || i === 5;
       const spec = arm ? { speed: 300, gain: u(10.4, 11.8), off: u(-7.2, 7.2), dead: 0.4, play: 0.6, bow: u(-1.2, 1.2) }   // MG995: 0.2 s / 60 deg, one spline tooth = 14.4 deg
         : { speed: 600, gain: u(10.0, 11.2), off: u(-4, 4), dead: 0.5, play: 1.0, bow: u(-1, 1) };                         // MG90S
-      const zero = arm ? park[i % 2] : 0;   // angle at 1500 us: the arms were fitted with the motor in its middle and the tip on cross 1
+      const zero = arm ? park[i >> 1][i % 2] : 0;   // angle at 1500 us: the arms were fitted with the motor in its middle and the tip on cross 1
       if (o.ideal) Object.assign(spec, { dead: 0, play: 0, bow: 0 });
       return { pin, i, on: false, us: 0, horn: zero, out: zero, zero, ...spec };
     });
@@ -120,7 +133,7 @@ class World {
     this.touchAt = [u(35, 50), u(35, 50)];
     for (const k of [0, 1]) { const mm = this.m[4 + k]; mm.horn = mm.out = this.touchAt[k] - 9 / LIFT_MM_PER_DEG; }
     // where the arms are at switch-on: pushed by hand onto cross 1, give or take
-    for (const k of [0, 1]) { const j = ik([PARK[0] + u(-1, 1), PARK[1] + u(-1, 1)]); for (const n of [0, 1]) { const mm = this.m[k * 2 + n]; mm.horn = mm.out = j[n]; } }
+    for (const k of [0, 1]) { const j = ik([PARK[0] + u(-1, 1), PARK[1] + u(-1, 1)], this.geo[k]); for (const n of [0, 1]) { const mm = this.m[k * 2 + n]; mm.horn = mm.out = j[n]; } }
     // angle sensors on the cranks: the magnet is pressed in at any angle, the sensor may look either way, a magnet a little off
     // its axis gives a small error that goes round once per turn
     this.sensor = [0, 1, 2, 3].map(() => ({ dir: r() < .5 ? -1 : 1, off: u(0, 360), ecc: u(0.05, 0.3), ph: u(0, 6.283) }));
@@ -139,8 +152,13 @@ class World {
     const w = b.w, h = b.h;
     this.board = { w: b.realW || w, h: b.realH || h, r: b.r || 0.8, cx: b.dx || 0, cy: b.dy || 0, rot: b.rot || 0, small: [w < 100, h < 100],
       pads: b.pads.map(p => [p[0] - w / 2, p[1] - h / 2, p[2]]), open: new Set(b.open || []), short: b.short || [] };
+    // pads may bring their real copper and hole, each a line with a round end: [ax, ay, bx, by, r]
+    const cap = c => c && [c[0] - w / 2, c[1] - h / 2, c[2] - w / 2, c[3] - h / 2, c[4]], lie = c => c && (b.turn ? [-c[1], c[0], -c[3], c[2], c[4]] : c);
+    this.board.copper = b.pads.some(p => p[3]) ? b.pads.map(p => lie(cap(p[3]))) : null;
+    this.board.holes = b.pads.map(p => lie(cap(p[4]))).filter(c => c && c[4] > NEEDLE_R);
     if (b.turn) this.board.pads = this.board.pads.map(([x, y, n]) => [-y, x, n]);
     if (b.turn) [this.board.w, this.board.h] = [this.board.h, this.board.w];
+    this.board.outline = b.outline ? b.outline.map(g => g.map(q => { const x = q[0] - w / 2, y = q[1] - h / 2; return b.turn ? [-y, x] : [x, y]; })) : null;   // lines round a board that is no rectangle
     this.board.small = [this.board.w < 100, this.board.h < 100];   // the pad set the person fits for each direction
   }
 
@@ -185,8 +203,11 @@ class World {
   i2cRead(addr, n) {
     const ch = [0, 1, 2, 3].filter(i => this.mux >> i & 1);
     if (addr !== 0x36 || ch.length !== 1 || this.faults.sensorDead[ch[0]]) return null;
-    const i = ch[0], S = this.sensor[i], j = this.m[i].out + this.faults.slip[i];
+    if (this.faults.i2cLost > 0) { this.faults.i2cLost--; return null; }   // a servo's noise pulse on the bus: one answer lost
+    const i = this.faults.sensorSwap ? this.faults.sensorSwap[ch[0]] : ch[0], S = this.sensor[i],   // sensorSwap: plugged into the wrong channels
+      j = this.m[i].out + this.faults.slip[i];
     let a = S.dir * j + S.off + S.ecc * Math.sin(j / R2D + S.ph) + (this.r() + this.r() + this.r() - 1.5) * 0.08;
+    if (this.faults.i2cWrong > 0) { this.faults.i2cWrong--; a += 40; }   // ... or one answer with a flipped bit
     a = ((a % 360) + 360) % 360;
     const raw = Math.round(a / 360 * 4096) & 4095, regs = { 0x0B: 0x20, 0x0C: raw >> 8, 0x0D: raw & 255 };
     const out = [];
@@ -232,7 +253,7 @@ class World {
   calc() {
     this.arms = [0, 1].map(k => {
       const j = [this.m[k * 2].out + this.faults.slip[k * 2], this.m[k * 2 + 1].out + this.faults.slip[k * 2 + 1]];
-      const J = fk(j);
+      const J = fk(j, this.geo[k]);
       return J ? { ...J, j } : null;
     });
     this.needle = [0, 1].map(k => {
@@ -277,11 +298,19 @@ class World {
     if ((xy[0] <= -d[0] + LIP && xy[0] >= -d[0] && inLip(xy[1], -30, -4)) || (xy[0] >= d[1] - LIP && xy[0] <= d[1] && inLip(xy[1], 4, 30)) ||
         (xy[1] <= -d[2] + LIP && xy[1] >= -d[2] && inLip(xy[0], -30, -4)) || (xy[1] >= d[3] - LIP && xy[1] <= d[3] && inLip(xy[0], 4, 30))) return ['lip', LIP_H];
     const c = Math.cos(-b.rot / R2D), s = Math.sin(-b.rot / R2D), x = xy[0] - b.cx, y = xy[1] - b.cy, lx = x * c - y * s, ly = x * s + y * c;
-    if (Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2) return ['board', 0];
+    if (Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2 && (!b.outline || within(lx, ly, b.outline))) {
+      for (const h of b.holes) if (capDist(lx, ly, h) < h[4] - NEEDLE_R) return ['hole', -50];   // the needle's head drops into a large drilled hole
+      return ['board', 0];
+    }
     return ['air', -50];
   }
   padUnder(xy) {
     const b = this.board; let best = -1, bd = 1e9;
+    if (b.copper) {   // real pads: on the copper or not, and how far from the middle of what the needle can use
+      const c = Math.cos(-b.rot / R2D), s = Math.sin(-b.rot / R2D), x = xy[0] - b.cx, y = xy[1] - b.cy, lx = x * c - y * s, ly = x * s + y * c;
+      b.copper.forEach((p, i) => { const d = capDist(lx, ly, p) - p[4]; if (d < bd) { bd = d; best = i; } });
+      return { pad: best, d: best < 0 ? 1e9 : dist(this.padXY(b.pads[best]), xy), on: bd <= 0 };
+    }
     b.pads.forEach((p, i) => { const d = dist(this.padXY(p), xy); if (d < bd) { bd = d; best = i; } });
     return { pad: best, d: bd, on: bd <= b.r };
   }

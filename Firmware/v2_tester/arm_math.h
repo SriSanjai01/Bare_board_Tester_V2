@@ -13,10 +13,22 @@ const float LEN1 = 120, LEN2 = 196, NOSE = 48;   // crank, long arm, wrist to pr
 const float REACH = 75;
 const Pt PARK = { -45, -45 };      // left arm; the right arm parks at (45, 45)
 
-// Distances that keep the two probe heads apart
-const float TIP_GAP = 22, LINE_GAP = 4, FAR_GAP = 40;   // with the touch sensor hood on each head (checked in the simulator with the 3D model)
+// Distances that keep the two arms apart. LINE_GAP: both tips on the middle line, in the middle of the board. Towards the ends of that line
+// the arms lie side by side and need more: + (distance from the middle)^2 / LINE_BEND. Away from the line they need less, evenly down to
+// TIP_GAP, where the two tips together are DEEP away from it.
+// Air left between the arms (Simulator: border, worst): about 5 mm with exact arms, 3 mm on 960 random machines from an old printer, and
+// still 2 mm if every printing error of both arms adds up the wrong way.
+const float TIP_GAP = 24.5f, LINE_GAP = 35, LINE_BEND = 480, DEEP = 13.5f;
+
+// The crosses on the printed sheet (cross_sheet.pdf), for the left arm. The right arm has the same ones, turned half a turn.
+const int CROSSES = 5;
+const Pt CROSS[CROSSES] = { { -45, -45 }, { -70, -70 }, { -70, 60 }, { 60, -70 }, { -20, -20 } };
 
 const float DEG = 57.2957795f;
+
+// The sizes of one arm, seen as a left arm: motor shafts, both cranks, both long arms, wrist to tip. A printed arm is never
+// exactly like the drawing: fitArm below works out its real sizes from the crosses.
+struct Arm { float ax = -SHX, ay = -SHY, bx = -SHX, by = SHY, ra = LEN1, rb = LEN1, la = LEN2, lb = LEN2, nose = NOSE; };
 
 inline Pt flip(Pt p) { return { -p.x, -p.y }; }
 inline float dist(Pt a, Pt b) { return hypotf(a.x - b.x, a.y - b.y); }
@@ -33,25 +45,24 @@ inline bool meet(Pt p, float r, Pt q, float s, float side, Pt &out) {
 }
 
 // Crank angles in degrees for a tip position of the left arm: j[0] steering, j[1] second. Anticlockwise is positive.
-inline bool armJoints(Pt t, float j[2]) {
-  const Pt A = { -SHX, -SHY }, B = { -SHX, SHY };
+inline bool armJoints(Pt t, float j[2], const Arm &g = Arm()) {
+  const Pt A = { g.ax, g.ay }, B = { g.bx, g.by };
   Pt e, f;
-  if (!meet(A, LEN1, t, LEN2 + NOSE, -1, e)) return false;   // long arm, wrist and tip are one straight line
-  float k = LEN2 / (LEN2 + NOSE);
+  if (!meet(A, g.ra, t, g.la + g.nose, -1, e)) return false;   // long arm, wrist and tip are one straight line
+  float k = g.la / (g.la + g.nose);
   Pt m = { e.x + (t.x - e.x) * k, e.y + (t.y - e.y) * k };
-  if (!meet(B, LEN1, m, LEN2, 1, f)) return false;
+  if (!meet(B, g.rb, m, g.lb, 1, f)) return false;
   j[0] = atan2f(e.y - A.y, e.x - A.x) * DEG;
   j[1] = atan2f(f.y - B.y, f.x - B.x) * DEG;
   return true;
 }
 
 // The other way: tip of a left arm from its crank angles (degrees), as measured by the angle sensors. false = not possible
-inline bool armTip(const float j[2], Pt &t) {
-  const Pt A = { -SHX, -SHY }, B = { -SHX, SHY };
-  Pt e = { A.x + LEN1 * cosf(j[0] / DEG), A.y + LEN1 * sinf(j[0] / DEG) }, f = { B.x + LEN1 * cosf(j[1] / DEG), B.y + LEN1 * sinf(j[1] / DEG) }, m, m2;
-  if (!meet(e, LEN2, f, LEN2, 1, m) || !meet(e, LEN2, f, LEN2, -1, m2)) return false;
+inline bool armTip(const float j[2], Pt &t, const Arm &g = Arm()) {
+  Pt e = { g.ax + g.ra * cosf(j[0] / DEG), g.ay + g.ra * sinf(j[0] / DEG) }, f = { g.bx + g.rb * cosf(j[1] / DEG), g.by + g.rb * sinf(j[1] / DEG) }, m, m2;
+  if (!meet(e, g.la, f, g.lb, 1, m) || !meet(e, g.la, f, g.lb, -1, m2)) return false;
   if (m2.x > m.x) m = m2;   // the wrist is on the board side
-  float k = (LEN2 + NOSE) / LEN2;
+  float k = (g.la + g.nose) / g.la;
   t = { e.x + (m.x - e.x) * k, e.y + (m.y - e.y) * k };
   return true;
 }
@@ -62,36 +73,59 @@ inline float fromLine(Pt left) { return -(left.x + left.y) / sqrtf(2); }
 
 inline bool inReach(Pt left) { return fabsf(left.x) <= REACH + 0.01f && fabsf(left.y) <= REACH + 0.01f && fromLine(left) >= -0.01f; }
 
-// l, r: real positions on the board
-inline bool tipsSafe(Pt l, Pt r) {
-  float d = dist(l, r), line = fminf(fromLine(l), fromLine(flip(r)));
-  return d >= FAR_GAP || (d >= TIP_GAP && line >= LINE_GAP);
+// l, r: real positions on the board. How many mm more apart they are than they have to be, below 0 = too close
+inline float spare(Pt l, Pt r) {
+  float out = fmaxf(fabsf(l.x - l.y), fabsf(r.x - r.y)) / sqrtf(2);   // along the middle line, 0 = middle of the board
+  float deep = fromLine(l) + fromLine(flip(r));                        // how far the two tips are away from that line, together
+  return dist(l, r) - TIP_GAP - (LINE_GAP + out * out / LINE_BEND - TIP_GAP) * fmaxf(0, 1 - deep / DEEP);
 }
+inline bool tipsSafe(Pt l, Pt r) { return spare(l, r) >= 0; }
 
-// Both tips on straight lines, checked every half millimetre
+// Arms that were let go (power cut, emergency stop) may be found a little closer than that. They may still move apart.
+const float CLOSE_BY = 3;
+
+// Both tips on straight lines, checked every half millimetre. A way that starts too close must never get closer.
 inline bool pathSafe(Pt l0, Pt r0, Pt l1, Pt r1) {
   int n = (int)(fmaxf(dist(l0, l1), dist(r0, r1)) * 2) + 1;
+  float need = fminf(0, spare(l0, r0));
+  if (need < -CLOSE_BY) return false;
   for (int i = 0; i <= n; i++) {
     float u = (float)i / n;
-    if (!tipsSafe({ l0.x + (l1.x - l0.x) * u, l0.y + (l1.y - l0.y) * u }, { r0.x + (r1.x - r0.x) * u, r0.y + (r1.y - r0.y) * u })) return false;
+    float s = spare({ l0.x + (l1.x - l0.x) * u, l0.y + (l1.y - l0.y) * u }, { r0.x + (r1.x - r0.x) * u, r0.y + (r1.y - r0.y) * u });
+    if (s < need - 0.001f) return false;
+    need = fminf(0, fmaxf(need, s));
   }
-  return true;
+  return spare(l1, r1) >= 0;
 }
 
 struct Leg { Pt l, r; };
 
-// A safe way from (l0, r0) to (l1, r1): direct, or one arm goes to its parking place while the other moves. 0 = none.
+// The same place, pulled straight back from the middle line. Two places pulled back like this are always at least TIP_GAP apart.
+inline Pt pulledBack(Pt l) {
+  float t = fmaxf(0, TIP_GAP / 2 + 0.2f - fromLine(l)) / sqrtf(2);
+  return { fmaxf(l.x - t, -REACH), fmaxf(l.y - t, -REACH) };
+}
+
+// A safe way from (l0, r0) to (l1, r1): direct, or one arm goes to its parking place while the other moves, or both pull back,
+// go across and come in again. 0 = none.
 inline int planMove(Pt l0, Pt r0, Pt l1, Pt r1, Leg out[3]) {
   if (pathSafe(l0, r0, l1, r1)) { out[0] = { l1, r1 }; return 1; }
   const Pt pl = PARK, pr = flip(PARK);
-  Leg a[3] = { { pl, r0 }, { pl, r1 }, { l1, r1 } }, b[3] = { { l0, pr }, { l1, pr }, { l1, r1 } };
-  for (Leg *w : { a, b }) {
+  Leg a[3] = { { pl, r0 }, { pl, r1 }, { l1, r1 } }, b[3] = { { l0, pr }, { l1, pr }, { l1, r1 } },
+      c[3] = { { pulledBack(l0), flip(pulledBack(flip(r0))) }, { pulledBack(l1), flip(pulledBack(flip(r1))) }, { l1, r1 } };
+  for (Leg *w : { a, b, c }) {
     if (pathSafe(l0, r0, w[0].l, w[0].r) && pathSafe(w[0].l, w[0].r, w[1].l, w[1].r) && pathSafe(w[1].l, w[1].r, w[2].l, w[2].r)) {
       for (int i = 0; i < 3; i++) out[i] = w[i];
       return 3;
     }
   }
   return 0;
+}
+
+// May the arms be switched on where they stand? Each has to be in its own half and needs a safe way to its parking place.
+inline bool canStart(Pt l, Pt r) {
+  Leg way[3];
+  return fromLine(l) >= -CLOSE_BY && fromLine(flip(r)) >= -CLOSE_BY && planMove(l, r, PARK, flip(PARK), way) > 0;
 }
 
 // The four clamp pads hold the board with a 1.5 mm lip over its edge, each 26 mm wide (from the 3D model).
@@ -132,6 +166,80 @@ inline bool fitMotor(int n, const float *angle, const float *us, float usual, fl
   err = 0;
   if (fabsf(b) > 1) for (int i = 0; i < n; i++) err = fmaxf(err, fabsf((us[i] - a) / b - angle[i]));
   return b / usual > 0.6f && b / usual < 1.5f;   // anything else is a wrong cross or a wrong direction
+}
+
+// The real sizes of one arm and the zeros of its two angle sensors, from n crosses: at = where they are, read = the sensors'
+// angles with the tip above them (degrees), zero = what has to be added to these angles. Five crosses alone cannot tell every
+// size apart, so each size stays as close to the drawing as the crosses allow (least squares, Gauss-Newton).
+// Returns how well everything fits: the usual miss at a cross in mm, sizes far from the drawing count as misses too.
+// worst = the cross that fits worst. -1 = no result, then g is the drawing again.
+inline float fitArm(int n, const Pt *at, const float (*read)[2], float zero[2], Arm &g, int &worst) {
+  const int N = 11;                                   // 2 zeros and 9 sizes
+  const float EYE = 0.15f, SIZE = 0.3f, H = 0.02f;    // mm: how exactly a cross is set by eye, how far off a printed size usually is, step for the slopes
+  float q[N] = { 0 };
+  auto arm = [](const float *q) {
+    Arm a;
+    float *size[] = { &a.ax, &a.ay, &a.bx, &a.by, &a.ra, &a.rb, &a.la, &a.lb, &a.nose };
+    for (int i = 0; i < N - 2; i++) *size[i] += q[i + 2];
+    return a;
+  };
+  auto miss = [&](const float *q, int i, Pt &d) {     // from the cross to where these sizes put the tip
+    const float j[2] = { read[i][0] + q[0], read[i][1] + q[1] };
+    if (!armTip(j, d, arm(q))) return false;
+    d = { d.x - at[i].x, d.y - at[i].y };
+    return true;
+  };
+  g = Arm();
+  zero[0] = zero[1] = 0;
+  worst = 0;
+  for (int turn = 0; turn < 6; turn++) {
+    float M[N][N + 1] = { { 0 } };
+    for (int k = 2; k < N; k++) { M[k][k] = 1 / (SIZE * SIZE); M[k][N] = -q[k] / (SIZE * SIZE); }
+    for (int i = 0; i < n; i++) {
+      Pt d, e;
+      float J[N][2];
+      if (!miss(q, i, d)) return -1;
+      for (int k = 0; k < N; k++) {
+        const float keep = q[k];
+        q[k] += H;
+        bool ok = miss(q, i, e);
+        q[k] = keep;
+        if (!ok) return -1;
+        J[k][0] = (e.x - d.x) / H;
+        J[k][1] = (e.y - d.y) / H;
+      }
+      for (int r = 0; r < N; r++) {
+        for (int c = 0; c < N; c++) M[r][c] += (J[r][0] * J[c][0] + J[r][1] * J[c][1]) / (EYE * EYE);
+        M[r][N] -= (J[r][0] * d.x + J[r][1] * d.y) / (EYE * EYE);
+      }
+    }
+    for (int k = 0; k < N; k++) {                     // solve it
+      if (!(M[k][k] > 1e-6f)) return -1;
+      for (int r = k + 1; r < N; r++) {
+        const float f = M[r][k] / M[k][k];
+        for (int c = k; c <= N; c++) M[r][c] -= f * M[k][c];
+      }
+    }
+    for (int k = N - 1; k >= 0; k--) {
+      for (int c = k + 1; c < N; c++) M[k][N] -= M[k][c] * M[c][N];
+      M[k][N] /= M[k][k];
+      q[k] += M[k][N];
+    }
+  }
+  float sum = 0, most = -1;
+  for (int k = 2; k < N; k++) sum += q[k] * q[k] / (SIZE * SIZE);
+  for (int i = 0; i < n; i++) {
+    Pt d;
+    if (!miss(q, i, d)) return -1;
+    const float m = d.x * d.x + d.y * d.y;
+    sum += m / (EYE * EYE);
+    if (m > most) { most = m; worst = i; }
+  }
+  if (!(sum < 1e6f)) return -1;
+  g = arm(q);
+  zero[0] = q[0];
+  zero[1] = q[1];
+  return EYE * sqrtf(sum / (2 * n));
 }
 
 // Clamp: distance of one pad's slide from the middle of its way, for the board's size along that pad's axis and an extra opening

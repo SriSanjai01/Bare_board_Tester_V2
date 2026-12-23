@@ -1,1 +1,0 @@
--I/c/Users/User/OneDrive/Documents/Arduino/libraries/ArduinoJson/src -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_PROGMEM=0
