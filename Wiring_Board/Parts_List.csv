@@ -12,4 +12,5 @@ RN1,1,"only if an angle sensor does not answer: resistor network 8 x 4.7 kohm, 9
 C1,1,"electrolytic capacitor 1000 uF, 10 V or more",
 D1,1,diode 1N5408: protects the motors if + and - are swapped,
 ,4,"spacer M3, 8 mm or longer, with screws",under the four corners
-,1,circuit board 99.06 x 99.06 mm,"Wiring_Board_Gerber.zip, or etched from Etch_at_home_1to1.pdf"
+W1,1,"bare wire, about 15 mm",wire bridge under the ESP32
+,1,"one-sided copper board, 100 x 100 mm, 1.6 mm thick",made in the lab from Copper_1to1.pdf or ordered with Wiring_Board_Gerber.zip

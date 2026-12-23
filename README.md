@@ -95,7 +95,7 @@ The joints are made for printers that are up to 0.3 mm off: every joint has 0.3 
 ![The wiring page](Images/wiring_page.jpg)
 
 1. **First a breadboard.** The ESP32 stays in its printed holder. The motor current never runs over the breadboard: the red and brown motor wires go to two screw strips.
-2. **Later your own circuit board.** [`Wiring_Board`](Wiring_Board) has the KiCad project and the files to order the board or to make it in the lab. It is designed and checked by program, not built yet.
+2. **Later your own circuit board.** [`Wiring_Board`](Wiring_Board) has the KiCad project of a board with one copper layer, so a college lab can make it, with the copper sheet in real size. The files to order it are there too. It is designed and checked by program, not built yet.
 
 The pins, for both:
 
