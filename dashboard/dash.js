@@ -59,9 +59,10 @@ cmd = async function (o) {
   const el = id => document.getElementById(id);
   let sample = '';   // the example's layout text, once it was used
   async function example() {
-    const m = Link.mode;
+    const m = Link.mode, had = layText;
     const [a, c] = await Promise.all(['samples/demo_100x100.kicad_pcb', 'samples/demo_100x100.d356'].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.text(); })));
     if (Link.mode !== m) return false;   // the demo was left meanwhile
+    if (layText !== had) return true;   // the user loaded a board while the example was still on its way: that one stays
     sample = layText = a; layName = 'demo_100x100.kicad_pcb'; coText = c; coName = 'demo_100x100.d356';
     el('side').value = el('turn').value = '0';
     el('dLayT').textContent = layName; el('dLay').classList.add('done');
