@@ -1,6 +1,6 @@
 # Wiring board (your own circuit board)
 
-One board of 99 × 99 mm that replaces the breadboard. The ESP32 and the TCA9548A board plug in. Every motor, sensor and probe gets its own plug. It has **one copper layer** with wide tracks, so a college lab can make it.
+One board of 99 × 99 mm that replaces the breadboard. The ESP32 and the TCA9548A board plug in. Every motor, sensor and probe gets its own plug. It has **one copper layer** with wide tracks, so a college lab can make it. GND has no tracks: one copper area fills the space between the tracks and joins all GND pins.
 
 ![The wiring board in 3D](Wiring_Board_3D.jpg)
 
@@ -17,6 +17,8 @@ One board of 99 × 99 mm that replaces the breadboard. The ESP32 and the TCA9548
 | [Parts_List.csv](Parts_List.csv) | What to buy |
 | [Wiring_Board_Gerber.zip](Wiring_Board_Gerber.zip) | For a milling machine or a board maker |
 | [Wiring_Board_KiCad.zip](Wiring_Board_KiCad.zip) | The project for KiCad 10 |
+
+**If you change something in KiCad**, fill the copper areas again afterwards (key `B`), because the area is the only GND connection. Then run the rule check.
 
 ## Measure this before you make it
 
@@ -36,7 +38,7 @@ ESP32 and TCA9548A boards from different shops are not all the same.
 3. Which sheet? If the printed side lies on the copper (toner transfer, or film with the print down): `Copper_1to1.pdf`. If the print faces up: `Copper_1to1_mirrored.pdf`. The finished copper must look like the picture above, with the words BARE BOARD TESTER V2 readable.
 4. Every track is at least 1 mm wide, every gap at least 0.6 mm.
 5. Drill 1.0 mm for all pins, 1.5 mm for D1 and J19, 3.2 mm for the four corners.
-6. Put extra solder on the wide +5 V and GND copper: it carries the motor current.
+6. Put extra solder on the +5 V area and on the GND copper around J19, D1 and C1: they carry the motor current.
 
 **Milling machine or board maker:** use the Gerber zip. 1 layer, copper on the bottom side, 99.06 × 99.06 mm, 1.6 mm thick. 2 oz copper is better for the motor current, 1 oz works.
 
