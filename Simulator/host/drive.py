@@ -73,7 +73,7 @@ ok('no motor signal at the start', sum(signals()['on']) == 0)
 ok('not ready at the start', not s['ready'] and not s['armsOn'] and not s['heights'])
 ok('other web pages are refused', 'error' in json.loads(ask('POST', '/cmd', '{"do":"centre","n":0}')[1]) and sum(signals()['on']) == 0)
 early = [dict(do='park'), dict(do='armson'), dict(do='relearn'), dict(do='jog', x=1), dict(do='probes', n=1), dict(do='test'), dict(do='over', n=0), dict(do='topad', n=0), dict(do='here', n=0), dict(do='touchref'),
-         dict(do='load', w=W, h=H, pads=[]), dict(do='load', w=W, h=H, pads=[[1, 2]]), dict(do='load', w=40, h=40, pads=[[1, 2, 0], [3, 4, 0]]), dict(do='close', w=100, h=100), dict(do='savecross'),
+         dict(do='load', w=W, h=H, pads=[]), dict(do='load', w=W, h=H, pads=[[1, 2]]), dict(do='load', w=39, h=40, pads=[[1, 2, 0], [3, 4, 0]]), dict(do='close', w=100, h=100), dict(do='savecross'),
          dict(do='centre', n=12), dict(do='centre', n=-1), dict(do='lift', x=50), dict(do='open', w=300, h=300), dict(do='jog', side=5), dict(do='saveup'), dict(do='savedown'), dict(do='nonsense'), dict()]
 taken = [c for c in early if 'error' not in cmd(**c) or sum(signals()['on'])]
 ok(f'{len(early)} commands refused before the set-up, no motor starts', not taken, taken or '')

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bare Board Tester V2</title>
-<meta name="description" content="A fully 3D-printed flying-probe tester for bare boards from 60 to 160 mm. By Sri Sanjai A.">
+<meta name="description" content="A fully 3D-printed flying-probe tester for bare boards from 40 to 160 mm. By Sri Sanjai A.">
 <style>
 :root{color-scheme:light dark;
  --bg:light-dark(#f4f5f7,#0f1012);--s1:light-dark(#ffffff,#17181b);--s2:light-dark(#f7f8fa,#1f2024);
@@ -68,7 +68,7 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
  <div>
   <span class="status">Design stage: checked in CAD and simulation, not built yet</span>
   <h1>Bare Board Tester V2</h1>
-  <p>A fully 3D-printed flying-probe tester for bare circuit boards from 60 × 60 to 160 × 160 mm, square, rectangular or round. It reads your board straight from Altium or KiCad, so a new board needs no new fixture.</p>
+  <p>A fully 3D-printed flying-probe tester for bare circuit boards from 40 × 40 to 160 × 160 mm, square, rectangular or round. It reads your board straight from Altium or KiCad, so a new board needs no new fixture.</p>
   <p>Designed by Sri Sanjai A. The second version of the Auto-Clamp Dual Flying-Probe PCB Tester, which team Voltforge4 built for Hardware Hackathon 4.0.</p>
   <div class="btns"><a class="go" href="#model">Open the 3D model</a><a href="#dashboard">Dashboard</a><a href="#flash">Flash &amp; test</a></div>
  </div>
@@ -130,15 +130,15 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
 </main>
 </div>
 
-<section class="view full" id="v-model" hidden><iframe data-src="3D_Model/?v=8" title="Interactive 3D model"></iframe></section>
+<section class="view full" id="v-model" hidden><iframe data-src="3D_Model/?v=9" title="Interactive 3D model"></iframe></section>
 
-<section class="view full" id="v-dashboard" hidden><p>Plug the tester in by USB and press Connect (Chrome or Edge on a computer), or press <b>Try the demo</b>, then <b>Start test</b> (an example board is loaded for you). Demo results are invented, not measured.</p><iframe data-src="dashboard/?v=8" title="Dashboard" allow="serial"></iframe></section>
+<section class="view full" id="v-dashboard" hidden><p>Plug the tester in by USB and press Connect (Chrome or Edge on a computer), or press <b>Try the demo</b>, then <b>Start test</b> (an example board is loaded for you). Demo results are invented, not measured.</p><iframe data-src="dashboard/?v=9" title="Dashboard" allow="serial"></iframe></section>
 
-<section class="view full" id="v-flash" hidden><iframe data-src="flash/?v=8" title="Flash and test" allow="serial"></iframe></section>
+<section class="view full" id="v-flash" hidden><iframe data-src="flash/?v=9" title="Flash and test" allow="serial"></iframe></section>
 
-<section class="view full" id="v-assembly" hidden><iframe data-src="assembly/?v=8" title="Assembly, step by step in 3D"></iframe></section>
+<section class="view full" id="v-assembly" hidden><iframe data-src="assembly/?v=9" title="Assembly, step by step in 3D"></iframe></section>
 
-<section class="view full" id="v-wiring" hidden><iframe data-src="wiring/?v=8" title="Wiring, step by step"></iframe></section>
+<section class="view full" id="v-wiring" hidden><iframe data-src="wiring/?v=9" title="Wiring, step by step"></iframe></section>
 
 <section class="view" id="v-build" hidden><div class="in">
  <p><b>The order:</b> print (this page), <a href="#flash">flash the ESP32</a> (it centres the motors while you build), <a href="#assembly">put it together</a>, then the <a href="#wiring">wiring</a>, then set it up once in the <a href="#dashboard">dashboard</a>. After that: connect the USB cable, load a board, press Start.</p>
@@ -146,7 +146,7 @@ footer{padding:32px 0;color:var(--faint);font-size:14px}
  <p>38 files, 106 pieces, about 2.7 kg of PLA. Filament of 1.75 mm and of 2.85 mm both work: only set the right diameter in the slicer. 0.4 mm nozzle, 0.2 mm layers, 4 walls, 35 % infill (100 % for cranks, gears and pins), no support. Every file is the right way up, in millimetres. A 200 mm bed is enough.</p>
  <p>The joints are made for printers that are up to 0.3 mm off: every joint has 0.3 mm of room on each side, and thin ridges fill that room. So the parts go together and still sit firmly.</p>
  <p><b>First print the fit test</b> (two small plates, about 40 g, 3 hours): it shows whether everything fits on your printer. Measure your ESP32 board before you print its holder.</p>
- <p><a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/3D_Print_STL" target="_blank" rel="noopener">All print files (STL)</a> · <a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/Fit_Test_Print" target="_blank" rel="noopener">Fit test: print this first</a> · <a href="CAD/Flying_Probe_Tester_V2.step.zip" download>Full model (STEP, zipped, 12 MB)</a> · <a href="Firmware/cross_sheet.pdf" target="_blank">Cross sheet for calibration (PDF)</a></p>
+ <p><a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/3D_Print_STL" target="_blank" rel="noopener">All print files (STL)</a> · <a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/Fit_Test_Print" target="_blank" rel="noopener">Fit test: print this first</a> · <a href="https://github.com/SriSanjai01/Bare_board_Tester_V2/tree/main/Extra_Small_Pads" target="_blank" rel="noopener">Extra small pads, for boards under 60 mm</a> · <a href="CAD/Flying_Probe_Tester_V2.step.zip" download>Full model (STEP, zipped, 12 MB)</a> · <a href="Firmware/cross_sheet.pdf" target="_blank">Cross sheet for calibration (PDF)</a></p>
  <div class="photos" style="margin:24px 0 40px">
   <figure><img src="Images/base_steps.png" alt="The base put together in four steps" loading="lazy"><figcaption>The base: decks join with puzzle tabs, then the walls slide in</figcaption></figure>
   <figure><img src="Images/bracket_steps.png" alt="A motor bracket in three steps" loading="lazy"><figcaption>Motor brackets slide down grooves, a wedge takes out the play</figcaption></figure>

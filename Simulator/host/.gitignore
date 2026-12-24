@@ -3,7 +3,7 @@ runs/
 pt*/
 *.err
 *.o
-plan_t*.*
+plan_t[0-9]*.*
 plan_seed.h
 moves_dump.txt
 moves_dump.elf

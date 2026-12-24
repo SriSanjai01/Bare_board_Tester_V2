@@ -1,5 +1,5 @@
 /*
- * Bare Board Tester V2 (300 mm, boards 60 to 160 mm)
+ * Bare Board Tester V2 (300 mm, boards 40 to 160 mm)
  * Board: "DOIT ESP32 DEVKIT V1".  Library: ArduinoJson 7.
  *
  * The ESP32 makes its own Wi-Fi "V2-Tester". The password is made on the first start, kept in flash and
@@ -41,7 +41,7 @@ const uint8_t MUX_ADDR = 0x70, AS5600_ADDR = 0x36;
 const bool ANGLE_SENSORS = V2_SENSORS, TOUCH_SENSORS = V2_SENSORS;
 
 // ========================== SETTINGS ==========================
-const char *const FW_VERSION = "2.3";   // the website asks for it: a new page with an old firmware says so
+const char *const FW_VERSION = "2.4";   // the website asks for it: a new page with an old firmware says so
 const int US_MID = 1500;
 const int US_LO[MOTORS] = { 600, 600, 600, 600, 600, 600, 600, 600, 600, 600 };
 const int US_HI[MOTORS] = { 2400, 2400, 2400, 2400, 2300, 2300, 2300, 2300, 2300, 2300 };
@@ -69,7 +69,7 @@ const float CLEAR_MM = 3.5f;      // no arm moves with a needle lower than this:
 const float TOUCH_HIGH_MM = 0.6f; // a needle that lands this much higher than the board: on a clamp lip or on dirt
 const float PRESS_MIN = 0.8f, PRESS_MAX = 2.2f;   // mm the down height goes past the first touch
 const float UP_MIN = 5;           // mm: a raised needle must stay well above the clamp lips
-const float EDGE_ALONG = 15;      // board edges are felt this far from the middle of each edge, away from the clamp lips
+const float EDGE_ALONG = 15;      // board edges are felt this far from the middle of each edge, away from the clamp lips. Nearer on a board under 37 mm
 const float EDGE_SEARCH = 3;      // mm each side of where an edge should be
 const float EDGE_STEP = 0.2f;     // how exactly an edge is found
 const float SIZE_TOL = 3;         // a board this much larger or smaller than loaded is the wrong board
@@ -441,19 +441,27 @@ bool aimArms(const Pt to[2]) {
 }
 
 // Both tips along straight lines, slow at both ends. Positions in each arm's own view.
+// All four motors first go down by APPROACH_US, stay that much lower on the whole way and come up at the end, for two reasons:
+// - A servo stops short of its target by its dead band and its gears have play. Arriving from the same side every time, both
+//   errors are always the same, and the calibration learns them.
+// - Lower means further back from the middle line, for both arms. On the way they pass each other about 25 mm further apart than
+//   planned, so a motor that is late, or on the other side of its play, does not bring them together.
 bool slideTips(Pt l, Pt r) {
   if (probesDown) { lastError = "the probes must be up"; return false; }
   if (!watchArms(HOLD_DEG)) return false;   // a crank that moved while nobody drove it
   const Pt from[2] = { tip[0], tip[1] }, to[2] = { l, r };
   float len = max(dist(from[0], l), dist(from[1], r));
   int n = max(1, (int)ceilf(len * 1.5f / TIP_SPEED * 1000 / TICK_MS));   // 1.5: the middle of the move is faster
-  float p[4];
+  float p[4], low[4];
+  const int list[4] = { L_STEER, L_SECOND, R_STEER, R_SECOND };
+  auto lower = [&]() { for (int m = 0; m < 4; m++) low[m] = max((float)US_LO[list[m]], p[m] - APPROACH_US); };
   for (int i = 0; i <= n; i++) {   // look at the whole way before moving
     float u = (float)i / n;
     for (int k = 0; k < 2; k++)
       if (!armPulses(k, { from[k].x + (to[k].x - from[k].x) * u, from[k].y + (to[k].y - from[k].y) * u }, p + 2 * k)) { lastError = "an arm cannot reach this"; return false; }
+    if (i == 0) lower();
   }
-  const int list[4] = { L_STEER, L_SECOND, R_STEER, R_SECOND };
+  if (!glide(list, low, 4)) return false;
   for (int i = 1; i <= n; i++) {
     float u = (float)i / n;
     u = u * u * (3 - 2 * u);
@@ -462,17 +470,14 @@ bool slideTips(Pt l, Pt r) {
       now[k] = { from[k].x + (to[k].x - from[k].x) * u, from[k].y + (to[k].y - from[k].y) * u };
       armPulses(k, now[k], p + 2 * k);
     }
-    for (int m = 0; m < 4; m++) if (!write(list[m], us[list[m]] + constrain(p[m] - us[list[m]], -2 * US_PER_TICK, 2 * US_PER_TICK))) return false;
+    lower();
+    for (int m = 0; m < 4; m++) if (!write(list[m], us[list[m]] + constrain(low[m] - us[list[m]], -2 * US_PER_TICK, 2 * US_PER_TICK))) return false;
     tip[0] = now[0];
     tip[1] = now[1];
     if (!waitMs(TICK_MS)) return false;
     if (!watchArms(LAG_DEG)) return false;   // every 20 ms
   }
-  // Every arm motor ends its move going up by the same amount. A servo stops short of its target by its dead band and its
-  // gears have play: coming from the same side every time, both errors are always the same, and the calibration learns them.
-  float below[4];
-  for (int m = 0; m < 4; m++) below[m] = max((float)US_LO[list[m]], p[m] - APPROACH_US);
-  if (!glide(list, below, 4) || !glide(list, p, 4)) return false;
+  if (!glide(list, p, 4)) return false;
   return aimArms(to);
 }
 
@@ -618,13 +623,14 @@ bool measureBoard() {
   for (int k = 0; k < 2; k++)
     if (touchedNow(k)) { lastError = String("the touch sensor of the ") + (k ? "right" : "left") + " probe says touching while the probe is up: the probe sticks in its slider, or the sensor is unplugged or dirty"; return false; }
   float hw = padW / 2, hh = padH / 2, S = EDGE_SEARCH, e;
+  const float at = fminf(EDGE_ALONG, fminf(hw, hh) - S - 0.5f);   // so it stays on a narrow board, and in the half of the probe that feels there
   float edge[4] = {NAN, NAN, NAN, NAN};   // left, right, front, back: where found, NAN = beyond reach
   bool has[4] = { hw + S <= REACH, hw + S <= REACH, hh + S <= REACH, hh + S <= REACH };
   // left probe: front edge and left edge; right probe: back edge and right edge (the free side of each clamp lip)
-  if (has[2]) { if (!findEdge(0, { EDGE_ALONG, -hh + S }, { EDGE_ALONG, -hh - S }, e, "front")) return false; edge[2] = -hh + S - 2 * S * e; }
-  if (has[0]) { if (!findEdge(0, { -hw + S, EDGE_ALONG }, { -hw - S, EDGE_ALONG }, e, "left")) return false; edge[0] = -hw + S - 2 * S * e; }
-  if (has[3]) { if (!findEdge(1, { -EDGE_ALONG, hh - S }, { -EDGE_ALONG, hh + S }, e, "back")) return false; edge[3] = hh - S + 2 * S * e; }
-  if (has[1]) { if (!findEdge(1, { hw - S, -EDGE_ALONG }, { hw + S, -EDGE_ALONG }, e, "right")) return false; edge[1] = hw - S + 2 * S * e; }
+  if (has[2]) { if (!findEdge(0, { at, -hh + S }, { at, -hh - S }, e, "front")) return false; edge[2] = -hh + S - 2 * S * e; }
+  if (has[0]) { if (!findEdge(0, { -hw + S, at }, { -hw - S, at }, e, "left")) return false; edge[0] = -hw + S - 2 * S * e; }
+  if (has[3]) { if (!findEdge(1, { -at, hh - S }, { -at, hh + S }, e, "back")) return false; edge[3] = hh - S + 2 * S * e; }
+  if (has[1]) { if (!findEdge(1, { hw - S, -at }, { hw + S, -at }, e, "right")) return false; edge[1] = hw - S + 2 * S * e; }
   const char *names[2] = { "wide", "deep" };
   for (int ax = 0; ax < 2; ax++) {
     float size = ax ? padH : padW, lo = edge[ax * 2], hi = edge[ax * 2 + 1], c = 0;
@@ -952,15 +958,13 @@ void start(Job j) {
   fine();
 }
 
-bool boardOk(float b) { return b >= 60 && b <= 160; }
-
 // {"w":150,"h":100,"turn":0,"all":0,"pads":[[x,y,net],...]} from the front left corner of the board as drawn. Nothing moves.
 // turn = 1: the board now lies a quarter turn to the left, so the clamp holds it h wide and w deep. It stays in the middle.
 // With "tests":[[a,b,1],...] (pad numbers, 1 = connected) these are used instead of the automatic list.
 void cmdLoad(JsonDocument &m) {
   float w = m["w"] | 0.0f, h = m["h"] | 0.0f;
   int turn = m["turn"] | 0;
-  if (!boardOk(w) || !boardOk(h)) return fail("the board must be 60 to 160 mm each way");
+  if (!clampHolds(w, h)) return fail("the board must be 40 to 160 mm each way, or at least 20 mm if width and depth add up to 100");
   if (turn != 0 && turn != 1) return fail("turn must be 0 or 1");
   std::vector<Pad> list;
   for (JsonArray o : m["pads"].as<JsonArray>()) {
@@ -1008,7 +1012,7 @@ void cmdTest(JsonDocument &m) {
   if (!armsOn) return fail("switch the arms on first");
   if (strcmp(clampState, "closed")) return fail("close the clamp first");
   if (!linedUp()) return fail("line up the board by eye first: send each needle to its pad, move it exactly over the middle and confirm");
-  if (tests.empty()) return fail("read a board first");
+  if (tests.empty()) return fail(pads.empty() ? "read a board first" : "no test is possible with the board like this");
   String want = m["board"] | "";
   if (want.length() && want != boardId) return fail("another board is loaded in the tester");
   if (fabsf(clampW - padW) > 1.5f || fabsf(clampH - padH) > 1.5f) return fail("the clamp is set for another board size");
@@ -1091,7 +1095,7 @@ void handleCmd() {
   }
   if (c == "open" || c == "close") {
     float w = m["w"] | 0.0f, h = m["h"] | 0.0f;
-    if (!boardOk(w) || !boardOk(h)) return fail("the board must be 60 to 160 mm each way");
+    if (!clampHolds(w, h)) return fail("the board must be 40 to 160 mm each way, or at least 20 mm if width and depth add up to 100");
     if (c == "close" && !clampSet()) return fail("open the clamp first");
     if (c == "close" && (w != clampW || h != clampH)) return fail("open the clamp for this board size first");
     if (probesDown) return fail(armsOn ? "raise the probes first" : "the probes may still be down: switch the arms on first, that raises them");

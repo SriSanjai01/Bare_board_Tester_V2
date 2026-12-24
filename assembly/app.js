@@ -224,7 +224,7 @@ ${rows.length + units.length ? `<h3 style="margin-top:12px">You need</h3><table>
 function info(name, small) {                                                              // a part was clicked or chosen in the list
   picked = name; $('part').hidden = !name; if (name) {
     const big = A.kind(name), k = small ? { label: big.label.replace('Large', 'Small'), file: big.file.replace('large', 'small').replace('100-160', '60-100') } : big, i = first[name] === undefined ? 0 : first[name];
-    $('part').innerHTML = `<b>${esc(k.label)}</b><p>${k.file ? `Print file <a href="${FILES}${k.file}.stl" download>${k.file}.stl</a>` : k.label === 'Your bare board' ? 'Any board from 60 to 160 mm' : 'Bought part'}. First used in step ${i + 1}: ${STEPS[i].title}.${small ? ' It goes in like the large pad.' : ''}</p><div class="row">${i !== step ? `<button data-step="${i}">Show that step</button>` : ''}<button data-close>Close</button></div>`;
+    $('part').innerHTML = `<b>${esc(k.label)}</b><p>${k.file ? `Print file <a href="${FILES}${k.file}.stl" download>${k.file}.stl</a>` : k.label === 'Your bare board' ? 'Any board from 40 to 160 mm' : 'Bought part'}. First used in step ${i + 1}: ${STEPS[i].title}.${small ? ' It goes in like the large pad.' : ''}</p><div class="row">${i !== step ? `<button data-step="${i}">Show that step</button>` : ''}<button data-close>Close</button></div>`;
   } paint(t >= 1);
 }
 // find a part: every print file and every bought part, with the step in which it is first used

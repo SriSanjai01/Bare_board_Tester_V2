@@ -48,8 +48,8 @@ for (const side of SIDE) for (const n of [...N, 27, 28]) { add({ do: 'topad', si
 for (const k of [0, 1]) for (const j of [0, 1]) for (const d of ['topad', 'here']) add({ do: d, side: k, n: round.eyePads[j] });
 for (const o of [rload, { ...rload, all: 1 }, { ...rload, turn: 1 }, { ...rload, eye: 0 }, { ...rload, eye: 2 }, { ...rload, eye: 'x' }, { ...rload, eye: true }, { ...rload, id: 'other' }, { ...load, eye: 1 }]) add(o);
 for (const pad of [undefined, 0, 1, 2, 3, 4, -1, 'x']) for (const x of [0, 0.5, -0.5, 4, 4.1, -1e9, 'x']) add({ do: 'trim', pad, x });
-for (const d of ['open', 'close']) for (const [w, h] of [[100, 100], [60, 60], [59.9, 60], [160, 160], [160.1, 100], [60, 160], [undefined, 100], [0, 0], [-100, 100], ['a', 'b'], [1e9, 1e9], [99.9, 100.1]]) add({ do: d, w, h });
-for (const o of [load, { ...load, turn: 1 }, { ...load, turn: 2 }, { ...load, turn: -1 }, { ...load, w: 59 }, { ...load, h: 161 }, { ...load, pads: [] }, { ...load, pads: null }, { ...load, pads: 'x' }, { ...load, pads: few.slice(0, 1) }, { ...load, pads: [[1, 2]] }, { ...load, pads: [[1, 2, 'a'], [1, 2, 3]] }, { ...load, pads: [[1, 2, -1], [3, 4, 0]] },
+for (const d of ['open', 'close']) for (const [w, h] of [[100, 100], [60, 60], [40, 40], [39.9, 60], [39.9, 60.1], [25, 80], [20, 80], [160, 19.9], [160, 160], [160.1, 100], [60, 160], [undefined, 100], [0, 0], [-100, 100], ['a', 'b'], [1e9, 1e9], [99.9, 100.1]]) add({ do: d, w, h });
+for (const o of [load, { ...load, turn: 1 }, { ...load, turn: 2 }, { ...load, turn: -1 }, { ...load, w: 40, h: 40 }, { ...load, w: 39 }, { ...load, w: 59, h: 39 }, { ...load, h: 19 }, { ...load, h: 161 }, { ...load, pads: [] }, { ...load, pads: null }, { ...load, pads: 'x' }, { ...load, pads: few.slice(0, 1) }, { ...load, pads: [[1, 2]] }, { ...load, pads: [[1, 2, 'a'], [1, 2, 3]] }, { ...load, pads: [[1, 2, -1], [3, 4, 0]] },
   { ...load, pads: [[1, 2, 400], [3, 4, 0]] }, { ...load, pads: [[1e30, 2, 0], [3, 4, 0]] }, { ...load, pads: Array.from({ length: 401 }, (_, i) => [i % 100, 50, i % 3]) }, { ...load, pads: Array.from({ length: 400 }, (_, i) => [i % 97 + 1, (i * 13) % 97 + 1, i]) }, { ...load, all: 1, pads: Array.from({ length: 400 }, (_, i) => [i % 97 + 1, (i * 13) % 97 + 1, i]) },
   { ...load, tests: [] }, { ...load, tests: [[0, 1, 1]] }, { ...load, tests: [[0, 999, 1]] }, { ...load, tests: [[0]] }, { ...load, tests: [[0, 0, 1]] }, { ...load, tests: Array.from({ length: 1501 }, () => [0, 1, 1]) }, { ...load, w: 160, h: 60, pads: [[0, 0, 0], [160, 60, 0]] }]) add(o);
 for (const board of ['', 'x', 5, null, {}, 'a'.repeat(200)]) add({ do: 'test', board });
@@ -73,6 +73,9 @@ async function one(st, o, raw) {
   if (ev.length && o.do !== 'lift') FAIL(st, o, ev[0].kind + ': ' + ev[0].text);
   w.motors.forEach((m, i) => { if (m.us && (m.us < LO[i] || m.us > HI[i])) FAIL(st, o, `motor ${i} at ${m.us} us`); });
   if (r.error && !/testing/.test(st)) { if (w.motors.some((m, i) => m.on !== w0.motors[i].on || Math.abs(m.us - w0.motors[i].us) > 0)) FAIL(st, o, 'refused, but a motor changed'); }
+  const num = v => typeof v === 'number', holds = num(o.w) && num(o.h) && Math.max(o.w, o.h) <= 160 && Math.min(o.w, o.h) >= (o.w + o.h >= 100 ? 20 : 40);
+  if (['open', 'close', 'load'].includes(o.do) && r.ok && !holds) FAIL(st, o, 'accepted a board the clamp cannot hold');
+  if (/^the board must be/.test(r.error || '') && holds) FAIL(st, o, 'refused a board the clamp can hold');
   if (o.do === 'here' && st !== 'testing' && st !== 'round, testing' && w.motors.some((m, i) => m.on !== w0.motors[i].on || Math.abs(m.us - w0.motors[i].us) > 0)) FAIL(st, o, 'confirming a pad moved a motor');
   if (['topad', 'here'].includes(o.do) && r.ok && !['round, clamp closed', 'round, one needle shown', 'round, lined up'].includes(st)) FAIL(st, o, 'accepted in this state');
   if (st.startsWith('round') && r.ok) { const both = v => v.seen[0] >= 0 && v.seen[1] >= 0, still = both(s0);   // when must the lining up be forgotten, when kept?

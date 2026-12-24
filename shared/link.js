@@ -131,35 +131,50 @@ const Demo = (() => {
     up: [true, true], down: [true, true], liftOn: [true, true], tip: [[0, 0], [0, 0]], fit: [0.6, 0.7], calibrated: [true, true], touchRef: [true, true], touch: [false, false], sensors: true, raw: [212.4, 97.1, 33.8, 281.5], sensorFit: [0.1, 0.1],
     cross: [[true, true, true, true, true], [true, true, true, true, true]], us: [1500, 1500, 1500, 1500, 1200, 1200, 1500, 1500, 1500, 1500], done: 0, total: 0, current: -1, board: '', run: 0, eye: false, seen: [-1, -1], turned: 0, boardOff: [0, 0] });
   function reset() { if (job) clearInterval(job); S = fresh(); tests = []; pads = []; job = null; }
-  function plan(all) {
-    const by = new Map(); pads.forEach((p, i) => { if (!by.has(p[2])) by.set(p[2], []); by.get(p[2]).push(i); });
-    const T = [], g = [...by.values()];
-    for (const l of g) for (let k = 1; k < l.length; k++) T.push({ a: l[k - 1], b: l[k], want: 1 });
-    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
-      const a = g[i][0], b = g[j][0];
-      if (!all && Math.hypot(pads[a][0] - pads[b][0], pads[a][1] - pads[b][1]) > 30) continue;
-      T.push({ a, b, want: 0 });
+  // What two needles can reach, the same rule as in the firmware (arm_math.h, choosePads): one pad in each half, both within
+  // reach, none under a clamp lip, and enough room between the two probe heads. Places from the middle of the board, mm.
+  const flip = p => [-p[0], -p[1]], deep = p => -(p[0] + p[1]) / Math.SQRT2, inReach = p => Math.abs(p[0]) <= REACH + 0.01 && Math.abs(p[1]) <= REACH + 0.01 && deep(p) >= -0.01, REACH = 75;
+  const between = (v, a, b) => v >= a - 1 && v <= b + 1, lip = ([x, y], w, h) => y <= 2.5 - h / 2 && between(x, -30, -4) || y >= h / 2 - 2.5 && between(x, 4, 30) || x <= 2.5 - w / 2 && between(y, -30, -4) || x >= w / 2 - 2.5 && between(y, 4, 30);
+  function can(a, b, w, h) {
+    const straight = deep(a) >= 0 && deep(flip(b)) >= 0;
+    if (!straight && !(deep(b) >= 0 && deep(flip(a)) >= 0)) return false;
+    const l = straight ? a : b, r = straight ? b : a;
+    if (!inReach(l) || !inReach(flip(r)) || lip(a, w, h) || lip(b, w, h)) return false;
+    const out = Math.max(Math.abs(l[0] - l[1]), Math.abs(r[0] - r[1])) / Math.SQRT2;
+    return Math.hypot(l[0] - r[0], l[1] - r[1]) >= 24.5 + (35 + out * out / 480 - 24.5) * Math.max(0, 1 - (deep(l) + deep(flip(r))) / 13.5);
+  }
+  // The test list, as plan.h makes it: opens tie each net together, one short test for each two nets. Turned: only what is still missing.
+  function plan(o) {
+    const P = pads.map(p => [p[0] - o.w / 2, p[1] - o.h / 2]), net = pads.map(p => p[2]), g = pads.map((_, i) => i), root = i => { while (g[i] !== i) i = g[i]; return i; };
+    const two = (i, j) => Math.min(net[i], net[j]) + ' ' + Math.max(net[i], net[j]), todo = new Set(), each = f => { for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) f(i, j); };
+    each((i, j) => { if (net[i] !== net[j] && (o.all || Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]) <= 10)) todo.add(two(i, j)); });
+    let T;
+    for (let turn = 0; turn <= (o.turn ? 1 : 0); turn++) {
+      const A = turn ? P.map(p => [-p[1], p[0]]) : P, w = turn ? o.h : o.w, h = turn ? o.w : o.h;
+      T = [];
+      each((i, j) => { if (net[i] === net[j] && root(i) !== root(j) && can(A[i], A[j], w, h)) { T.push({ a: i, b: j, want: 1 }); g[root(j)] = root(i); } });
+      each((i, j) => { if (net[i] !== net[j] && todo.has(two(i, j)) && can(A[i], A[j], w, h)) { T.push({ a: i, b: j, want: 0 }); todo.delete(two(i, j)); } });
     }
-    return T;
+    return { T, opensLeft: new Set(g.map((_, i) => root(i))).size - new Set(net).size, shortsLeft: todo.size };
   }
   function cmd(o) {
     const ok = { ok: true };
     if (S.busy && !['stop', 'off', 'keep', 'release'].includes(o.do)) return { error: 'busy' };
     switch (o.do) {
       case 'load': {
-        if (!(o.w >= 60 && o.w <= 160 && o.h >= 60 && o.h <= 160)) return { error: 'the tester holds 60 to 160 mm each way' };
-        pads = o.pads || []; tests = o.tests ? o.tests.map(t => ({ a: t[0], b: t[1], want: t[2] })) : plan(o.all);
+        if (!(Math.max(o.w, o.h) <= 160 && Math.min(o.w, o.h) >= 20 && (Math.min(o.w, o.h) >= 40 || o.w + o.h > 99.95))) return { error: 'the board must be 40 to 160 mm each way, or at least 20 mm if width and depth add up to 100' };
+        pads = o.pads || []; const p = plan(o); tests = p.T;
         if (tests.length > 1500) return { error: 'more than 1500 tests: choose nearby nets only' };
         S.done = 0; S.total = tests.length; S.current = -1; S.board = o.id || ''; S.run = 0; S.eye = !!o.eye; S.seen = [-1, -1];
         const opens = tests.filter(t => t.want).length;
         const pick = (l) => l.length ? l[Math.floor(Math.random() * l.length)] : null;   // one invented open and one invented short
         faults = { open: pick(tests.filter(t => t.want)), short: pick(tests.filter(t => !t.want)) };
-        return { ok: true, opens, shorts: tests.length - opens, opensLeft: 0, shortsLeft: 0 };
+        return { ok: true, opens, shorts: tests.length - opens, opensLeft: p.opensLeft, shortsLeft: p.shortsLeft };
       }
       case 'test':
         if (!S.armsOn) return { error: 'switch the arms on first' };
         if (S.clamp !== 'closed') return { error: 'close the clamp first' };
-        if (!tests.length) return { error: 'read a board first' };
+        if (!tests.length) return { error: pads.length ? 'no test is possible with the board like this' : 'read a board first' };
         if (o.board && o.board !== S.board) return { error: 'another board is loaded in the tester' };
         if (S.eye && !(S.seen[0] >= 0 && S.seen[1] >= 0)) return { error: 'line up the board by eye first: send each needle to its pad, move it exactly over the middle and confirm' };
         S.busy = true; S.done = 0; S.current = 0; S.run = 1 + Math.floor(Math.random() * 1e9); tests.forEach(t => t.res = 0);

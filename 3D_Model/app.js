@@ -42,7 +42,7 @@ const JOBS = [
   [/wall wedge|bracket wedge/, 'Wedge pushed in behind a wall or bracket to take out the play.'],
   [/wall/, 'Slide-in wall of the 300 mm base. Locks to its neighbours with puzzle joints.'],
   [/large pad/, 'Clamp pad for boards 100 to 160 mm. Four pads push any board to the exact middle.'],
-  [/small pad/, 'Clamp pad for boards 60 to 99 mm.'],
+  [/small pad/, 'Clamp pad for boards 60 to 99 mm. Below that: the extra small pads, an extra print.'],
   [/clamp rack/, 'Toothed rack that slides the clamp pad in its slot.'],
   [/clamp pinion/, 'Gear on the clamp servo, 40 teeth, 95° for the whole travel.'],
   [/clamp servo plate/, 'Holds a clamp MG90S under the deck. Slides along its rails.'],

@@ -246,5 +246,7 @@ inline float fitArm(int n, const Pt *at, const float (*read)[2], float zero[2], 
 const float CLAMP_R = 20, CLAMP_MAX = 23;   // gear radius, largest distance from the middle (the way is -18.5 .. +16.5, plus trim)
 inline float clampShift(float size, float open) {
   const float mid = (100 / 2 + 8 + 160 / 2 + 3 + 8) / 2.0f;   // the model's (U0 + U1) / 2: middle of the slide key's way
-  return size / 2 + open + (size < 100 ? 28 : 8) - mid;      // small pads below 100 mm, large pads from 100 mm
+  return size / 2 + open + (size < 60 ? 48 : size < 100 ? 28 : 8) - mid;   // extra small pads below 60 mm, small ones below 100 mm, large ones from 100 mm
 }
+// Boards the clamp can hold. One side may be narrower than 40 mm if the other one is long: else the pads of a corner would meet.
+inline bool clampHolds(float w, float h) { return fmaxf(w, h) <= 160 && fminf(w, h) >= 20 && (fminf(w, h) >= 40 || w + h > 99.95f); }

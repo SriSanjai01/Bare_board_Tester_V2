@@ -150,7 +150,7 @@ class World {
   // open: [pad numbers broken off their net], short: [[net, net]], dx, dy, turn (deg): how it really lies before the clamp closes
   setBoard(b) {
     const w = b.w, h = b.h;
-    this.board = { w: b.realW || w, h: b.realH || h, r: b.r || 0.8, cx: b.dx || 0, cy: b.dy || 0, rot: b.rot || 0, small: [w < 100, h < 100],
+    this.board = { w: b.realW || w, h: b.realH || h, r: b.r || 0.8, cx: b.dx || 0, cy: b.dy || 0, rot: b.rot || 0,
       pads: b.pads.map(p => [p[0] - w / 2, p[1] - h / 2, p[2]]), open: new Set(b.open || []), short: b.short || [] };
     // pads may bring their real copper and hole, each a line with a round end: [ax, ay, bx, by, r]
     const cap = c => c && [c[0] - w / 2, c[1] - h / 2, c[2] - w / 2, c[3] - h / 2, c[4]], lie = c => c && (b.turn ? [-c[1], c[0], -c[3], c[2], c[4]] : c);
@@ -159,7 +159,7 @@ class World {
     if (b.turn) this.board.pads = this.board.pads.map(([x, y, n]) => [-y, x, n]);
     if (b.turn) [this.board.w, this.board.h] = [this.board.h, this.board.w];
     this.board.outline = b.outline ? b.outline.map(g => g.map(q => { const x = q[0] - w / 2, y = q[1] - h / 2; return b.turn ? [-y, x] : [x, y]; })) : null;   // lines round a board that is no rectangle
-    this.board.small = [this.board.w < 100, this.board.h < 100];   // the pad set the person fits for each direction
+    this.board.back = [this.board.w, this.board.h].map(v => v < 60 ? 48 : v < 100 ? 28 : 8);   // the pad set the person fits for each direction: extra small, small, large. How far its slide is behind its face
   }
 
   fault(f) { Object.assign(this.faults, f); this.event('fault', 'set by the test: ' + JSON.stringify(f)); }
@@ -352,7 +352,7 @@ class World {
     for (let k = 0; k < 4; k++) {
       const m = this.m[6 + k], turn = k < 2 ? 1 : -1;
       const shift = (m.out * turn - this.faults.clampTooth[k] * 9) / R2D * CLAMP_R;   // a tooth off = 9 deg = 3.1 mm
-      d.push(shift + CLAMP_MID - (b && b.small[k < 2 ? 0 : 1] ? 28 : 8));
+      d.push(shift + CLAMP_MID - (b ? b.back[k < 2 ? 0 : 1] : 8));
     }
     let cur = 0;
     if (b && !b.placed && this.m.slice(6).every(m => m.on) && d[0] + d[1] >= b.w && d[2] + d[3] >= b.h) b.placed = true;   // put in once the clamp is open wide enough

@@ -87,18 +87,20 @@ export async function setup(c, say) {
     }
   }
   // the clamp: open it for a 100 mm board, measure each pad face with a ruler, and trim it
+  // The first signal lets a servo jump to its place on its own, so the pads arrive a moment after the tester says ready: wait, then measure.
+  const ruler = async () => { await c.vsleep(1500); return (await c.world()).clamp; };
   await c.do({ do: 'open', w: 100, h: 100 });
-  const faces = (await c.world()).clamp;
+  const faces = await ruler();
   await c.cmd({ do: 'off' }); await c.idle();
   for (let k = 0; k < 4; k++) { const x = Math.round(-(faces[k] - 53) * 10) / 10; if (x) { const r = await c.cmd({ do: 'trim', pad: k, x }); if (!r.ok) throw new Error('trim: ' + r.error); } }
   await c.do({ do: 'armson' }); await c.do({ do: 'open', w: 160, h: 160 });   // and again open for 160 mm: each servo's gain
-  const far = (await c.world()).clamp;
+  const far = await ruler();
   await c.cmd({ do: 'off' }); await c.idle();
   for (let k = 0; k < 4; k++) { const x = Math.round(-(far[k] - 83) * 10) / 10; if (x) { const r = await c.cmd({ do: 'trim', pad: k, x }); if (!r.ok) throw new Error('trim 160: ' + r.error); } }
   await c.do({ do: 'armson' }); await c.do({ do: 'open', w: 160, h: 160 });
-  say(`at 160 mm the pads were ${far.map(v => (v - 83).toFixed(1)).join(' / ')} mm off, trimmed; now ${(await c.world()).clamp.map(v => (v - 83).toFixed(1)).join(' / ')}`);
+  say(`at 160 mm the pads were ${far.map(v => (v - 83).toFixed(1)).join(' / ')} mm off, trimmed; now ${(await ruler()).map(v => (v - 83).toFixed(1)).join(' / ')}`);
   await c.do({ do: 'open', w: 100, h: 100 });
-  say(`clamp pads measured ${faces.map(v => (v - 53).toFixed(1)).join(' / ')} mm off, trimmed; now ${(await c.world()).clamp.map(v => (v - 53).toFixed(1)).join(' / ')}`);
+  say(`clamp pads measured ${faces.map(v => (v - 53).toFixed(1)).join(' / ')} mm off, trimmed; now ${(await ruler()).map(v => (v - 53).toFixed(1)).join(' / ')}`);
   const s = await c.status();
   say(`arms calibrated with ${presses} arrow presses; motor fit ${s.fit.map(v => v.toFixed(2)).join(' / ')}°, angle sensor fit ${(s.sensorFit || []).map(v => v.toFixed(2)).join(' / ')}°; ready: ${s.ready}`);
   if (!s.ready) throw new Error('not ready after the set-up');

@@ -1,6 +1,6 @@
 # Bare Board Tester V2
 
-A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for bare boards from **60 x 60 to 160 x 160 mm**: square, rectangular or round.
+A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for bare boards from **40 x 40 to 160 x 160 mm**: square, rectangular or round.
 Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The first version was built by team Voltforge4 for Hardware Hackathon 4.0: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
 
 > **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
@@ -12,7 +12,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 **Build and verification pack** (parts with MPNs, every printed part, wiring schematics, ESP32 pinout, firmware): [PDF](Docs/V2_Build_Pack.pdf) · [Word](Docs/V2_Build_Pack.docx)
 
 - The board is split by a 45 degree line through its middle. One probe tests each half.
-- Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
+- Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Large pads for 100 to 160 mm, small ones for 60 to 99 mm, and [extra small ones](Extra_Small_Pads) below that, chosen for each direction.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
 - **Position sensing.** A magnetic angle sensor (AS5600) on every arm crank reads where each arm really is, after the gears and the horn. Every move is watched and every landing is corrected until the tip is within 0.25 mm of the target. A blocked arm or a slipped horn stops the arms within a few degrees, and the arms start where they stand at power-up, with no parking by hand. A touch sensor on each probe checks that the needle really landed, and at the right height. Before each test the probes feel the board edges, so the firmware knows where the board lies and how big it is.
 - The dashboard reads the board straight from **Altium** (`.PcbDoc`) or **KiCad** (`.kicad_pcb`) and follows its routed copper. Altium's pick and place file, or KiCad's test netlist or position file, double-checks the positions. The ESP32 probes pair after pair, and opens and shorts show up live.
@@ -24,6 +24,8 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 The joints are made for printers that are up to 0.3 mm off: every joint has 0.3 mm of room on each side, and thin ridges fill that room. So the parts go together and still sit firmly. If a joint is too tight, file the ridges, not the tab.
 
 **First print the fit test:** two small plates (about 40 g, 3 hours) in [`Fit_Test_Print`](Fit_Test_Print). They show whether the joints, bearings, motors and sensors fit on your printer, and what to change if not. Then print everything with the same settings. Measure your ESP32 board before you print its tray.
+
+**Boards under 60 mm** need four more clamp pads: [`Extra_Small_Pads`](Extra_Small_Pads), an extra print that is not part of the 38 files. Print them only if you have such boards.
 
 | File | Pieces | Size (mm) | Note |
 |---|---|---|---|
@@ -255,13 +257,15 @@ The clamp puts them in the middle, but they can lie turned, and the edges do not
 Opening the clamp or switching the motors off means lining up again.
 
 LIMITS
-Boards 60 to 160 mm each way, at most 400 pads and 1500 tests. One side of the board at a time.
+Boards 40 to 160 mm each way, at most 400 pads and 1500 tests. One side of the board at a time.
+A long board may be narrower, down to 20 mm, if its width and depth add up to 100 mm or more. Round boards: from 51 mm across.
+A side under 60 mm needs the extra small clamp pads. The Set-up page says which pads belong to the size of your board.
 The clamp presses on the middle of each side and holds the board down just beside it. If a board cannot be held
 there, the page says at which side, and whether it fits lying the other way.
 The outer 5 mm of a 160 mm board cannot be reached.
 The two pads of a test must be on different sides of the 45 degree line and far enough apart: at least 25 mm, or 35 to 58 mm
 when both lie right at that line (the further from the middle of the board, the more).
-The page says how many tests are not possible. Check those with a multimeter.
+So on a small board only a part of the tests is possible. The page says how many are not. Check those with a multimeter.
 In the simulation (realistic servo errors, sensor noise, magnet errors, and arms from an old printer) the needle landed within
 0.8 mm of the pad centre, also on boards that are lined up by eye. That is a simulation: the real accuracy is not measured yet. Start with pads of 1.6 mm or more.
 ```

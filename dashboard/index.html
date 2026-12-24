@@ -133,8 +133,8 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <div class="step"><i></i><div><h2>Fit the parts</h2><p>Choose a motor and press Centre. It turns to its middle and all other motors switch off. Then push the part on in the position shown. Keep the part off until the motor has stopped.</p>
 <div class="row"><select id="motor" aria-label="Motor"></select><button class="btn" id="centre">Centre this motor</button></div><p id="fit" class="soft"></p></div></div>
 <div class="step" id="stClamp"><i></i><div><h2>Clamp</h2><p>Four pads push any board, square, rectangular or round, to the exact middle. Front and back close first, then the sides. Hold Close until all four touch. A round board: its diameter both times.</p>
-<div class="row"><label class="f">Width (left–right), mm<input id="bw" type="number" min="60" max="160" value="150"></label><label class="f">Depth (front–back), mm<input id="bh" type="number" min="60" max="160" value="100"></label><button class="btn" id="open" style="align-self:flex-end">Open</button><button class="btn pri" id="close" style="align-self:flex-end">Hold to close</button></div>
-<p class="faint">60–99 mm: small pads, 100–160 mm: large pads, chosen for each direction.</p>
+<div class="row"><label class="f">Width (left–right), mm<input id="bw" type="number" min="20" max="160" value="150"></label><label class="f">Depth (front–back), mm<input id="bh" type="number" min="20" max="160" value="100"></label><button class="btn" id="open" style="align-self:flex-end">Open</button><button class="btn pri" id="close" style="align-self:flex-end">Hold to close</button></div>
+<p class="soft" id="padKind"></p><p class="faint">Large pads: 100–160 mm, small pads: 60–99 mm, extra small pads (an extra print): 20–59 mm. To change pads, open the clamp for 160 × 160 first, then press Motors off.</p>
 <details><summary class="soft">Pads wrong?</summary><p class="faint">Press Motors off first.</p><div class="row"><button class="btn" data-do="clampdir">They move the wrong way</button></div><div class="row mt" id="trims"></div></details></div></div>
 <div class="step" id="stLift"><i></i><div><h2>Probe heights</h2><p>Put a board in the clamp under both probes. Up: the tip about 10 mm above the board. Down: the needle touches and is pushed up about 1.5 mm. Then press Measure touch: the probe goes down once and the touch sensor learns where the board is. The first press switches the motor on and it may jump.</p><div class="grid two" id="lifts"></div></div></div>
 <div class="step" id="stArms"><i></i><div><h2>Arms</h2><p class="warnTxt">The first time (before the crosses): push both arms by hand until each tip is above its cross 1, they jump if they are somewhere else. Once the crosses are saved, the angle sensors know where the arms are and each motor starts right where its arm stands.</p>
@@ -151,7 +151,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <div class="card"><header><h2>Accuracy</h2></header><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b id="acc0">–</b><span>Left arm, miss at the crosses</span></div><div class="stat"><b id="acc1">–</b><span>Right arm, miss at the crosses</span></div></div><p class="faint mt">The board test is refused until both arms are calibrated.</p></div></div></section>
 </main></div>
 <div class="tip" id="tip"></div>
-<script src="board.js?v=8"></script><script src="../shared/link.js?v=8"></script>
+<script src="board.js?v=9"></script><script src="../shared/link.js?v=9"></script>
 <script>
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 let pend=0,first=1,ID='',BASE='',run=0,N=0,LEFT=0,OLD=[],S={},cross=0,note='',running=false,B=null,CO=null,P=[],R=[],W=0,H=0,TURN=0,filt='all',t0=0,d0=0,EYE=null,eyeK=0;
@@ -173,13 +173,15 @@ const WHY={'busy':'The tester is still moving. Wait until it has finished, or pr
 'open the clamp for this board size first':'The clamp is set for another board size. Press Open first, then hold “Hold to close” (Set-up page, under Clamp).',
 'the clamp is set for another board size':'The clamp was closed for another board size. Press Open, then hold “Hold to close” (Set-up page, under Clamp).',
 'read a board first':'Load a board first: choose its layout file under Board files.',
+'no test is possible with the board like this':'The board is loaded, but there is no test for it in this position. Board files says why.',
 'set the probe heights first':'Save the up and down heights of both probes first (Set-up page, under Probe heights).',
 'move this probe first':'Move this probe with its arrows first, so its motor holds it, then save the height.',
 'the other arm must be parked':'The other arm must be parked first: press “Park the arms” (Set-up page, under Arms), then choose the cross again.',
 'more than 1500 tests: choose nearby nets only':'This board needs more than 1500 tests. Choose “Only nets closer than 10 mm” at Short tests (Board files page).',
 'at most 400 pads':'This board has more than 400 pads on this side, more than the tester can hold.',
 'no pads to test':'There are no pads to test on this side of the board.',
-'the board must be 60 to 160 mm each way':'The clamp holds boards from 60 to 160 mm each way. This one does not fit.'};
+'the board must be 40 to 160 mm each way, or at least 20 mm if width and depth add up to 100':'The clamp holds boards from 40 × 40 to 160 × 160 mm, and long ones from 20 mm wide if width and depth add up to 100 mm or more. This one does not fit.',
+'the board must be 60 to 160 mm each way':'This tester has an older firmware, which takes boards from 60 to 160 mm only. Open Flash & test and press “Install the V2 firmware” (say No to erasing: the saved set-up stays), then load the board again.'};
 const plain=t=>!t?'':WHY[t]||t.charAt(0).toUpperCase()+t.slice(1)+(/[.?!]$/.test(t)?'':'.');
 async function get(p){const r=await fetch(p,{signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error(r.status);return r.json()}
 async function cmd(o){try{const r=await fetch('/cmd',{method:'POST',headers:{'X-V2':'1','Content-Type':'application/json'},body:JSON.stringify(o),signal:AbortSignal.timeout(4000)});if(r.status>499)throw Error(r.status);const d=await r.json();note=plain(d.error);if(note)say(note,1);return d}catch(e){note='';say(OFFLINE,1);return{error:'lost'}}}
@@ -205,6 +207,7 @@ $('#arm').onchange=()=>{cross=0;draw()};
 $('#savecross').onclick=async()=>{const d=await cmd({do:'savecross',side:+$('#arm').value,n:cross});if(d.ok){note='Saved cross '+(cross+1);say(note)}};
 $('#clearcross').onclick=()=>cmd({do:'clearcross',side:+$('#arm').value});
 const size=()=>({w:+$('#bw').value,h:+$('#bh').value});
+const padKind=()=>{const k=v=>`<b>${v<60?'extra small':v<100?'small':'large'}</b>`,{w,h}=size();$('#padKind').innerHTML=`Pads for this size: ${k(w)} at the left and right, ${k(h)} at the front and back.`};['#bw','#bh'].forEach(q=>$(q).oninput=padKind);padKind();
 $('#open').onclick=()=>cmd({do:'open',...size()});
 let hold=0;const c=$('#close');
 async function grip(e){e.preventDefault();if(hold)return;hold=1;const d=await cmd({do:'close',...size()});if(d.error){hold=0;return}if(!hold){cmd({do:'release'});return}hold=setInterval(()=>cmd({do:'keep'}),250)}
@@ -272,13 +275,13 @@ try{S=await get('/status')}catch(e){S={...S,busy:false,total:0,done:0,run:0,boar
 const here=S.total>0&&S.board===id,keep=here&&(S.busy||S.done>0),other=S.total>0&&!here&&(S.busy||auto);   // keep: it holds this board with results. other: leave it alone
 const d=keep||other?{}:await cmd(o);if(d.error&&d.error!='lost'&&d.error!='busy'){noBoard(esc(plain(d.error)));return}
 if(id!==ID){OLD=turn&&!TURN&&base===BASE?R:[];R=[];run=t0=0;running=false}
-P=ps;W=w;H=h;TURN=turn;ID=id;BASE=base;N=d.ok?d.opens+d.shorts:keep?S.total:0;LEFT=d.ok?d.opensLeft+d.shortsLeft:keep?S.left||0:0;if(d.ok)S={...S,board:id,total:N,left:LEFT,done:0,run:0,current:-1};$('#bw').value=turn?h:w;$('#bh').value=turn?w:h;renderRes();drawMap();kpis();
+P=ps;W=w;H=h;TURN=turn;ID=id;BASE=base;N=d.ok?d.opens+d.shorts:keep?S.total:0;LEFT=d.ok?d.opensLeft+d.shortsLeft:keep?S.left||0:0;if(d.ok)S={...S,board:id,total:N,left:LEFT,done:0,run:0,current:-1};$('#bw').value=turn?h:w;$('#bh').value=turn?w:h;padKind();renderRes();drawMap();kpis();
 const what=`Board ${w} × ${h} mm`;
 if(keep){plan('good',`${what} (${P.length} pads) is in the tester.`);$('#dashSub').textContent=`${what} · ${P.length} pads`;return}
 if(other){plan('warn',`${what} with ${P.length} pads is read, but the tester holds another board, loaded from another page. Press Start test to put this one into the tester.`);$('#dashSub').textContent=`${what} · ${P.length} pads. The tester holds another board.`;return}
 if(d.error){pend=1;plan('warn',`Board ${w} × ${h} mm with ${P.length} pads is read. The tester is not connected: the board is loaded into it as soon as it answers.`);$('#dashSub').textContent=`Board ${w} × ${h} mm · ${P.length} pads. Waiting for the tester.`;return}
-const left=d.opensLeft+d.shortsLeft;const t=`Loaded: board ${w} × ${h} mm, ${P.length} pads, ${nets.size} ${$('#basis').value=='net'?'nets':'copper groups'}. <b>${d.opens}</b> open tests and <b>${d.shorts}</b> short tests, about ${Math.max(1,Math.round(((d.opens+d.shorts)*SEC+FEEL(w,h))/60))} min.`+esc(extra||'')+(left?` <span class="warnTxt">Not reachable ${turn?'in either position':'like this'}: ${d.opensLeft} open and ${d.shortsLeft} short tests.</span>`+(turn?' Check these with a multimeter.':' Afterwards turn the board a quarter turn to the left, choose that position and test again.'):o.all?' Every net and every two nets are covered.':' Shorts between nets further apart are not tested.')+(EYE?' <b>Its sides are not straight: after closing the clamp, line it up by eye on the Live test page.</b>':'');
-plan(left?'warn':'good',t);$('#dashSub').textContent=`Board ${w} × ${h} mm · ${P.length} pads · ${nets.size} groups.`}
+const left=d.opensLeft+d.shortsLeft;const t=!(d.opens+d.shorts)?`Board ${w} × ${h} mm with ${P.length} pads is read, but `+(turn?'<b>there is no test left for this position</b>: what the two needles can reach, they reach in the position “As drawn”.'+(left?` The rest is for the multimeter: ${d.opensLeft} open and ${d.shortsLeft} short tests.`:''):left?'<b>no test is possible like this</b>: the two needles need at least 25 mm between them. Turn the board a quarter turn to the left and choose that position.':'<b>there is nothing to test</b> on it with these settings.')+esc(extra||''):`Loaded: board ${w} × ${h} mm, ${P.length} pads, ${nets.size} ${$('#basis').value=='net'?'nets':'copper groups'}. <b>${d.opens}</b> open tests and <b>${d.shorts}</b> short tests, about ${Math.max(1,Math.round(((d.opens+d.shorts)*SEC+FEEL(w,h))/60))} min.`+esc(extra||'')+(left?` <span class="warnTxt">Not reachable ${turn?'in either position':'like this'}: ${d.opensLeft} open and ${d.shortsLeft} short tests.</span>`+(turn?' Check these with a multimeter.':' Afterwards turn the board a quarter turn to the left, choose that position and test again.'):o.all?' Every net and every two nets are covered.':' Shorts between nets further apart are not tested.')+(EYE?' <b>Its sides are not straight: after closing the clamp, line it up by eye on the Live test page.</b>':'');
+plan(left||!(d.opens+d.shorts)?'warn':'good',t);$('#dashSub').textContent=`Board ${w} × ${h} mm · ${P.length} pads · ${nets.size} groups.`}
 // map
 const xy=p=>TURN?[H-p.y,W-p.x]:[p.x,H-p.y];
 const rad=()=>Math.max(.7,Math.max(W,H)/110);
@@ -357,4 +360,4 @@ running=S.busy&&(S.feeling||S.current>=0)}
 $('#dashHint').textContent=!N||!mine()||running||R.length>=N?'':S.clamp!='closed'?S.eye?'Close the clamp, then line up the board.':'Close the clamp, then start.':lined()?'Press Start test.':'Now line up the board.';
 kpis();curPair()}catch(e){pill('#pConn','off','Offline');say(OFFLINE,1)}setTimeout(poll,500)}
 drawMap();kpis();first=0;addEventListener('load',poll);   // after dash.js has put in the USB link; it brings the saved board back when it connects
-</script><script src="dash.js?v=8"></script></body></html>
+</script><script src="dash.js?v=9"></script></body></html>

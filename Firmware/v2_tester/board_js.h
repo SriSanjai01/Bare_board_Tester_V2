@@ -835,6 +835,8 @@ function offBoard(p, segs) {
   }
   return n === 4;
 }
+// Sizes the clamp holds. One side may be narrower than 40 mm if the other one is long: else the pads of a corner would meet. The firmware has the same rule.
+function clampHolds(w, h) { return Math.max(w, h) <= 160 && Math.min(w, h) >= 20 && (Math.min(w, h) >= 40 || w + h > 99.95); }
 // The four clamp pads press on the middle of each side, their lips hold the board down beside it, and the tester feels for the edges there.
 // b: a board from readBoard, turn = 1: a quarter turn to the left. -> why the clamp cannot hold it, in words.
 // The list's .eye is true if it can, but the sides are not straight (a round board): such a board can lie turned and is lined up by eye.
@@ -842,7 +844,7 @@ function holdProblems(b, turn) {
   const W = turn ? b.h : b.w, H = turn ? b.w : b.h, loose = [], out = [];
   out.eye = false;
   const at = ([x, y]) => (turn ? { x: b.h / 2 - y, y: x - b.w / 2 } : { x: x - b.w / 2, y: y - b.h / 2 });
-  const segs = b.outline.map(([p, q]) => [at(p), at(q)]);
+  const segs = b.outline.map(([p, q]) => [at(p), at(q)]), along = Math.min(15, Math.min(W, H) / 2 - 3.5);   // where the edges are felt, as in the firmware
   const depth = (v, dir, half, t) => {   // how far the board is cut back at t, seen from one side
     const u = v === "x" ? "y" : "x";
     let d = Infinity;
@@ -851,10 +853,10 @@ function holdProblems(b, turn) {
   };
   for (const [name, v, dir, half, sign] of [["front", "x", -1, H / 2, -1], ["back", "x", 1, H / 2, 1], ["left", "y", -1, W / 2, -1], ["right", "y", 1, W / 2, 1]]) {
     let held = 0, lip = 0, all = 0;
-    for (let t = 5; t <= 29; t += 2) { const d = depth(v, dir, half, sign * t + 0.013); all++; if (d < 0.5) held++; if (d < 1) lip++; }
+    for (let t = 5; t <= 29 && t < (v === "x" ? W : H) / 2; t += 2) { const d = depth(v, dir, half, sign * t + 0.013); all++; if (d < 0.5) held++; if (d < 1) lip++; }
     const pressed = [1, -1].every((s) => [0, 3, 6, 9, 12].some((t) => depth(v, dir, half, s * t + 0.013) < 0.5));
     if (lip < 2 || !pressed) loose.push(name);
-    else if (held < all * 0.4 || (half + 3 <= 75 && [-1, 0, 1].some((k) => depth(v, dir, half, -sign * 15 + k + 0.013) > 0.4))) out.eye = true;
+    else if (held < all * 0.4 || (half + 3 <= 75 && [-1, 0, 1].some((k) => depth(v, dir, half, -sign * along + k + 0.013) > 0.4))) out.eye = true;
   }
   const words = (l) => l.join(", ").replace(/, ([^,]*)$/, " and $1");
   if (loose.length) out.push(`the clamp cannot hold it at the ${words(loose)}, where the outline is cut back near the middle of the side`);
@@ -887,7 +889,7 @@ function readBoard(text, bottom) {
   const o = outlineFromSegments(segments);
   if (!o) throw new Error("No board outline (Edge.Cuts) in this file");
   const w = Math.round(o.width * 10) / 10, h = Math.round(o.height * 10) / 10;   // the outline's box: the four pads touch its outermost points
-  if (w < 60 || w > 160 || h < 60 || h > 160) throw new Error(`This board is ${w} x ${h} mm. The tester holds 60 to 160 mm each way`);
+  if (!clampHolds(w, h)) throw new Error(`This board is ${w} x ${h} mm. The clamp holds 40 to 160 mm each way, and long boards from 20 mm wide if width and depth add up to 100 mm or more`);
   const cop = copperGroups(root), want = bottom ? "B.Cu" : "F.Cu", found = new Map(), middle = { x: (o.minX + o.maxX) / 2, y: (o.minY + o.maxY) / 2 };
   const noRing = [];
   let other = 0, count = 0;

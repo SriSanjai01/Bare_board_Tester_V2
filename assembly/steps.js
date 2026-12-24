@@ -41,7 +41,7 @@ const ASSEMBLY = (() => {
       phases: [{ say: 'Racks up through the slots', into: ['deck with slot'], moves: [move(pads('clamp rack'), up(-60))] }] },
     { ch: 'Clamp', id: 'pads', title: 'Pads onto the racks', look: [-.75, -.75, .85],
       text: 'Slide each pad onto the head of its rack, from the middle of the machine outwards, until the two pin holes are in line. Then press the pin in from above.',
-      note: 'Mirror pads go to the front and back. For boards smaller than 100 mm use the small pads: they fit in the same way.',
+      note: 'Mirror pads go to the front and back. For boards smaller than 100 mm use the small pads, below 60 mm the extra small pads (an extra print): they fit in the same way.',
       phases: [
         { say: 'Left and right pads slide onto their racks', into: ['side clamp rack'], moves: [move('side large pad', [[40, 0, 0]])] },
         { say: 'Front and back pads (mirrored)', into: ['front clamp rack'], moves: [move('front large pad', [[0, 40, 0]])] },

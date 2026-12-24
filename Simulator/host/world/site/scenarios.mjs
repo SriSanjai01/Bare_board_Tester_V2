@@ -1,11 +1,12 @@
 // The scenarios. Each one is a thing that happens in real life.
-import { kicadBoard, nearLineBoard, edgeBoard } from './lab.mjs';
+import { kicadBoard, nearLineBoard, edgeBoard, spreadBoard } from './lab.mjs';
 
 export async function scenarios(load) {
   const demo = kicadBoard(await load('boards/demo_100x100.json'));
   const pic = kicadBoard(await load('boards/pic_programmer.json'));
   const holes = kicadBoard(await load('boards/holes_100x100.json'));
   const [round, small, notched] = await Promise.all(['round_100', 'round_60', 'notched_120x90'].map(async n => kicadBoard(await load(`boards/${n}.json`))));
+  const tiny = spreadBoard(8, 40, 40, 14), narrow = spreadBoard(5, 110, 25, 20);
   const badPad = demo.pads.findIndex(p => p[0] + p[1] > 20 && p[0] + p[1] < 90);
   const shortNets = [demo.pads[0][2], demo.pads[1][2]];
   const bigFault = { open: [5, 40, 77], short: [[pic.pads[0][2], pic.pads[3][2]]] };
@@ -39,5 +40,7 @@ export async function scenarios(load) {
     { id: 'round60', name: 'Round board, 60 mm across, lying 4° turned the other way', seed: 33, board: small, open: [3], world: { rot: -4, dx: -0.3, dy: 0.2 } },
     { id: 'roundfar', name: 'Round board put in 11° turned: the firmware says so, the person turns it back', seed: 34, board: round, open: [9], world: { rot: 11 } },
     { id: 'notched', name: 'Board with cut-outs exactly where the edges would be felt: lined up by eye', seed: 35, board: notched, open: [6], world: { dx: 0.3, dy: 0.4 } },
+    { id: 'tiny', name: 'The smallest board, 40 × 40 mm, in the extra small clamp pads', seed: 36, board: tiny, open: [9], short: [[tiny.pads[0][2], tiny.pads[13][2]]] },
+    { id: 'narrow', name: 'A long narrow board, 110 × 25 mm', seed: 37, board: narrow, open: [2], short: [[narrow.pads[0][2], narrow.pads[19][2]]] },
   ];
 }

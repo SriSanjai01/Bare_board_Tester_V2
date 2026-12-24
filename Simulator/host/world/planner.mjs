@@ -1,0 +1,11 @@
+// The firmware's planner for the arm moves (arm_math.h: spare, pathSafe, planMove), copied to JavaScript. moves.mjs compares it with the original.
+import fs from 'fs';
+const src = fs.readFileSync(['../../v2_tester/arm_math.h', '../../../Firmware/v2_tester/arm_math.h'].map(f => new URL(f, import.meta.url)).find(f => fs.existsSync(f)), 'utf8');
+export const C = n => { const m = new RegExp('\\b' + n + '\\s*=\\s*([-\\d.]+)').exec(src); if (!m) throw Error('no ' + n); return +m[1]; };   // the numbers come from the firmware's file
+export const REACH = C('REACH'), TIP = C('TIP_GAP'), LINE = C('LINE_GAP'), BEND = C('LINE_BEND'), DEEP = C('DEEP'), BY = C('CLOSE_BY'), P = { x: -45, y: -45 }, S2 = Math.SQRT2;
+export const flip = p => ({ x: -p.x, y: -p.y }), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), fromLine = l => -(l.x + l.y) / S2, Q = flip(P);
+export const spare = (l, r) => { const out = Math.max(Math.abs(l.x - l.y), Math.abs(r.x - r.y)) / S2, deep = fromLine(l) + fromLine(flip(r)); return dist(l, r) - TIP - (LINE + out * out / BEND - TIP) * Math.max(0, 1 - deep / DEEP); };
+export const safe = (l, r) => spare(l, r) >= 0, canStart = (l, r) => fromLine(l) >= -BY && fromLine(flip(r)) >= -BY && !!plan(l, r, P, Q), mix = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+export function pathSafe(l0, r0, l1, r1) { const n = Math.trunc(Math.max(dist(l0, l1), dist(r0, r1)) * 2) + 1; let need = Math.min(0, spare(l0, r0)); if (need < -BY) return false; for (let i = 0; i <= n; i++) { const s = spare(mix(l0, l1, i / n), mix(r0, r1, i / n)); if (s < need - 0.001) return false; need = Math.min(0, Math.max(need, s)); } return spare(l1, r1) >= 0; }
+export const back = l => { const t = Math.max(0, TIP / 2 + 0.2 - fromLine(l)) / S2; return { x: Math.max(l.x - t, -REACH), y: Math.max(l.y - t, -REACH) }; };
+export function plan(l0, r0, l1, r1) { if (pathSafe(l0, r0, l1, r1)) return [[l1, r1]]; for (const w of [[[P, r0], [P, r1], [l1, r1]], [[l0, Q], [l1, Q], [l1, r1]], [[back(l0), flip(back(flip(r0)))], [back(l1), flip(back(flip(r1)))], [l1, r1]]]) if (pathSafe(l0, r0, ...w[0]) && pathSafe(...w[0], ...w[1]) && pathSafe(...w[1], ...w[2])) return w; return null; }
