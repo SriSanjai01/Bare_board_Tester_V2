@@ -1,0 +1,33 @@
+Altium Designer Pick and Place Locations
+Pick Place for demo_100x100.csv
+
+========================================================================================================================
+File Design Information:
+
+Date:       24-12-26
+Time:       01:09
+Revision:   Not in VersionControl
+Variant:    No variations
+Units used: mm
+
+"Designator","Comment","Layer","Footprint","Center-X(mm)","Center-Y(mm)","Rotation","Description"
+"J20","Comment","TopLayer","P2","62.0000","12.0000","45",""
+"J19","Comment","TopLayer","P2","62.0000","50.0000","45",""
+"J18","Comment","TopLayer","P2","119.0000","31.0000","0",""
+"J17","Comment","TopLayer","P2","62.0000","88.0000","45",""
+"J16","Comment","TopLayer","P2","138.0000","69.0000","0",""
+"J15","Comment","TopLayer","P2","81.0000","31.0000","45",""
+"J14","Comment","TopLayer","P2","119.0000","12.0000","180",""
+"J13","Comment","TopLayer","P2","138.0000","88.0000","90",""
+"J12","Comment","TopLayer","P2","119.0000","69.0000","90",""
+"J11","Comment","TopLayer","P2","138.0000","50.0000","90",""
+"J10","Comment","TopLayer","P2","100.0000","12.0000","180",""
+"J9","Comment","TopLayer","P2","138.0000","31.0000","45",""
+"J8","Comment","TopLayer","P2","81.0000","88.0000","0",""
+"J7","Comment","TopLayer","P2","119.0000","50.0000","45",""
+"J6","Comment","TopLayer","P2","62.0000","69.0000","45",""
+"J5","Comment","TopLayer","P2","100.0000","69.0000","45",""
+"J4","Comment","TopLayer","P2","81.0000","69.0000","90",""
+"J3","Comment","TopLayer","P2","100.0000","31.0000","90",""
+"J2","Comment","TopLayer","P2","100.0000","88.0000","45",""
+"J1","Comment","TopLayer","P2","138.0000","12.0000","45",""

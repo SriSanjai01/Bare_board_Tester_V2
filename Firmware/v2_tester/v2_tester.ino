@@ -41,7 +41,7 @@ const uint8_t MUX_ADDR = 0x70, AS5600_ADDR = 0x36;
 const bool ANGLE_SENSORS = V2_SENSORS, TOUCH_SENSORS = V2_SENSORS;
 
 // ========================== SETTINGS ==========================
-const char *const FW_VERSION = "2.2";   // the website asks for it: a new page with an old firmware says so
+const char *const FW_VERSION = "2.3";   // the website asks for it: a new page with an old firmware says so
 const int US_MID = 1500;
 const int US_LO[MOTORS] = { 600, 600, 600, 600, 600, 600, 600, 600, 600, 600 };
 const int US_HI[MOTORS] = { 2400, 2400, 2400, 2400, 2300, 2300, 2300, 2300, 2300, 2300 };
@@ -112,7 +112,7 @@ bool clampStop = false;
 uint32_t keepMs = 0;
 String lastError;
 
-std::vector<Pad> pads;      // from the KiCad file: position and net of every pad
+std::vector<Pad> pads;      // from the board file (Altium or KiCad): position and net of every pad
 std::vector<Test> tests;    // made from the pads by plan.h, or typed by hand
 String boardId;              // the name the page gave the loaded board: a page can tell whether the tester holds its board
 uint32_t runId = 0;          // a new number for every test run, 0 = none since the board was loaded

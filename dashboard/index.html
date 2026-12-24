@@ -44,7 +44,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{height:30px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:transparent;cursor:pointer;color:var(--soft);font-size:12.5px}.chip.cur{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px;display:flex;gap:14px;align-items:center;cursor:pointer;background:var(--s2)}.drop:hover,.drop.over{border-color:var(--acc)}.drop input{display:none}
 .drop .fi{width:40px;height:40px;border-radius:10px;background:var(--s3);display:grid;place-items:center;flex:none}.drop b{display:block}.drop.done{border-style:solid;border-color:var(--good)}#coDel{margin-left:auto;flex:none}#dCo:not(.done) #coDel{display:none}
-.note{border-radius:10px;padding:10px 12px;font-size:13px;display:flex;gap:10px;align-items:flex-start;margin-top:10px;border:1px solid var(--line)}
+.note{border-radius:10px;padding:10px 12px;font-size:13px;display:flex;gap:10px;align-items:flex-start;margin-top:10px;border:1px solid var(--line)}.note[hidden]{display:none}
 .note.good{background:rgba(10,172,35,.08);border-color:rgba(10,172,35,.35)}.note.warn{background:rgba(251,179,21,.08);border-color:rgba(251,179,21,.4)}.note.bad{background:rgba(220,60,61,.08);border-color:rgba(220,60,61,.45)}
 .note ul{margin:6px 0 0;padding-left:18px;max-height:140px;overflow:auto}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.stat{background:var(--s2);border-radius:8px;padding:8px 10px}.stat b{display:block;font-size:18px}.stat span{color:var(--soft);font-size:12px}
@@ -107,18 +107,19 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 
 <section class="view" id="v-files"><h1>Board files</h1><p class="sub">The layout gives the pads, the outline and the routed copper. The coordinate file, if you have it, is used to double-check every position.</p>
 <div class="grid two">
-<label class="drop" id="dLay"><input type="file" id="fLay" accept=".kicad_pcb"><span class="fi">▦</span><span><b>Layout file (.kicad_pcb)</b><span class="soft" id="dLayT">Required. Click or drop the file here.</span></span></label>
-<label class="drop" id="dCo"><input type="file" id="fCo" accept=".d356,.ipc,.pos,.csv,.txt"><span class="fi">⌖</span><span><b>Coordinate file (optional)</b><span class="soft" id="dCoT">IPC-D-356 test netlist (.d356, .ipc) or KiCad position file (.pos, .csv).</span></span><button type="button" class="btn" id="coDel">Remove</button></label>
+<label class="drop" id="dLay"><input type="file" id="fLay" accept=".pcbdoc,.kicad_pcb"><span class="fi">▦</span><span><b>Layout file: Altium (.PcbDoc) or KiCad (.kicad_pcb)</b><span class="soft" id="dLayT">Required. Click or drop the board file here.</span></span></label>
+<label class="drop" id="dCo"><input type="file" id="fCo" accept=".csv,.txt,.d356,.ipc,.pos"><span class="fi">⌖</span><span><b>Coordinate file (optional)</b><span class="soft" id="dCoT">Altium: pick and place file (.csv, .txt). KiCad: test netlist (.d356) or position file (.pos, .csv).</span></span><button type="button" class="btn" id="coDel">Remove</button></label>
 </div>
+<details class="mt"><summary class="soft">Where do I get these files?</summary><p class="soft"><b>Altium.</b> Layout: your saved board itself, the file that ends with .PcbDoc. Coordinate file: open the board, then File > Assembly Outputs > Generates pick and place files. Altium saves it in the folder “Project Outputs for …” beside the project.</p><p class="soft"><b>KiCad.</b> Layout: the file that ends with .kicad_pcb. Coordinate file: open the board, then File > Fabrication Outputs > IPC-D-356 Netlist File, or Component Placement.</p></details>
 <div class="card mt"><header><h2>How the board lies</h2></header><div class="row" style="gap:16px">
 <label class="f">Side facing up<select id="side"><option value="0">Top</option><option value="1">Bottom</option></select></label>
 <label class="f">Position<select id="turn"><option value="0">As drawn</option><option value="1">Quarter turn left</option></select></label>
-<label class="f">What should connect<select id="basis"><option value="cu">Routed copper (tracks, vias, zones)</option><option value="net">Net names only</option></select></label>
+<label class="f">What should connect<select id="basis"><option value="cu">Routed copper (tracks, vias, copper areas)</option><option value="net">Net names only</option></select></label>
 <label class="f">Short tests<select id="all"><option value="1">Every pair of nets</option><option value="0">Only nets closer than 10 mm</option></select></label>
 </div><div id="plan" class="note" hidden></div></div>
 <div class="grid two mt">
-<div class="card"><header><h2>Routing found in the layout</h2></header><div class="stats" id="rStats"><div class="stat"><b>–</b><span>Tracks</span></div><div class="stat"><b>–</b><span>Vias</span></div><div class="stat"><b>–</b><span>Zones</span></div><div class="stat"><b>–</b><span>Copper layers</span></div></div><div id="rNotes"><p class="soft mt">No layout loaded.</p></div></div>
-<div class="card"><header><h2>Coordinate check</h2></header><div id="cNotes"><p class="soft">Add a coordinate file to compare every pad with the layout.</p></div></div>
+<div class="card"><header><h2>Routing found in the layout</h2></header><div class="stats" id="rStats"><div class="stat"><b>–</b><span>Tracks</span></div><div class="stat"><b>–</b><span>Vias</span></div><div class="stat"><b>–</b><span>Copper areas</span></div><div class="stat"><b>–</b><span>Copper layers</span></div></div><div id="rNotes"><p class="soft mt">No layout loaded.</p></div></div>
+<div class="card"><header><h2>Coordinate check</h2></header><div id="cNotes"><p class="soft">Add a coordinate file to compare its positions with the layout.</p></div></div>
 </div></section>
 
 <section class="view" id="v-results"><h1>Results</h1><p class="sub" id="resSub">Updated live while the test runs.</p>
@@ -150,7 +151,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:ho
 <div class="card"><header><h2>Accuracy</h2></header><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b id="acc0">–</b><span>Left arm, miss at the crosses</span></div><div class="stat"><b id="acc1">–</b><span>Right arm, miss at the crosses</span></div></div><p class="faint mt">The board test is refused until both arms are calibrated.</p></div></div></section>
 </main></div>
 <div class="tip" id="tip"></div>
-<script src="board.js?v=7"></script><script src="../shared/link.js?v=7"></script>
+<script src="board.js?v=8"></script><script src="../shared/link.js?v=8"></script>
 <script>
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 let pend=0,first=1,ID='',BASE='',run=0,N=0,LEFT=0,OLD=[],S={},cross=0,note='',running=false,B=null,CO=null,P=[],R=[],W=0,H=0,TURN=0,filt='all',t0=0,d0=0,EYE=null,eyeK=0;
@@ -171,7 +172,7 @@ const WHY={'busy':'The tester is still moving. Wait until it has finished, or pr
 'open the clamp first':'Press Open first, then hold “Hold to close” (Set-up page, under Clamp).',
 'open the clamp for this board size first':'The clamp is set for another board size. Press Open first, then hold “Hold to close” (Set-up page, under Clamp).',
 'the clamp is set for another board size':'The clamp was closed for another board size. Press Open, then hold “Hold to close” (Set-up page, under Clamp).',
-'read a board first':'Load a board first: choose its KiCad file under Board files.',
+'read a board first':'Load a board first: choose its layout file under Board files.',
 'set the probe heights first':'Save the up and down heights of both probes first (Set-up page, under Probe heights).',
 'move this probe first':'Move this probe with its arrows first, so its motor holds it, then save the height.',
 'the other arm must be parked':'The other arm must be parked first: press “Park the arms” (Set-up page, under Arms), then choose the cross again.',
@@ -213,13 +214,14 @@ c.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat)grip(e)};c.onkeyup=le
 // files
 let layText='',layName='',coText='',coName='',coFits=false;   // coFits: the coordinate file agreed with this layout, so it belongs to this board
 function dropper(lab,inp,fn){lab.addEventListener('dragover',e=>{e.preventDefault();lab.classList.add('over')});lab.addEventListener('dragleave',()=>lab.classList.remove('over'));
-lab.addEventListener('drop',e=>{e.preventDefault();lab.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&S.busy)tell('Wait until the test has finished, then choose the board');else if(f)fn(f)});inp.onchange=e=>{const f=e.target.files[0];if(f)fn(f);e.target.value=''}}   // emptied, or choosing the same name again (saved anew in KiCad) would do nothing
-async function fileText(f){try{return await f.text()}catch(e){tell('This file could not be read. Choose it again')}}
+lab.addEventListener('drop',e=>{e.preventDefault();lab.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&S.busy)tell('Wait until the test has finished, then choose the board');else if(f)fn(f)});inp.onchange=e=>{const f=e.target.files[0];if(f)fn(f);e.target.value=''}}   // emptied, or choosing the same name again (saved anew) would do nothing
+const unread=()=>tell('This file could not be read. Choose it again');
 const CO_HINT=$('#dCoT').textContent;function noCo(){coText=coName='';coFits=false;$('#dCoT').textContent=CO_HINT;$('#dCo').classList.remove('done')}
 $('#coDel').onclick=e=>{e.preventDefault();noCo();read()};
-dropper($('#dLay'),$('#fLay'),async f=>{const t=await fileText(f);if(t===undefined)return;const old=coFits&&t!==layText?coName:'';layText=t;layName=f.name;if(old)noCo();$('#dLayT').textContent=f.name;$('#dLay').classList.add('done');await read();
+dropper($('#dLay'),$('#fLay'),async f=>{let t='',bad='';try{t=await f.arrayBuffer()}catch(e){return unread()}$('#dLayT').textContent='Reading '+f.name+' …';await new Promise(r=>setTimeout(r,30));try{t=boardText(new Uint8Array(t))}catch(e){t='';bad=e.message}   // an Altium board becomes the text of a KiCad board here
+const old=coFits&&t!==layText?coName:'';layText=t;layName=f.name;if(old)noCo();$('#dLayT').textContent=f.name;$('#dLay').classList.add('done');if(bad)refuse(bad);else await read();
 if(old)$('#cNotes').innerHTML=noteH('info',`<b>${esc(old)}</b> belonged to the layout before, so it was taken out. If you have a coordinate file of this one, choose it too.`)});
-dropper($('#dCo'),$('#fCo'),async f=>{const t=await fileText(f);if(t===undefined)return;coText=t;coName=f.name;coFits=false;$('#dCoT').textContent=f.name;$('#dCo').classList.add('done');read()});
+dropper($('#dCo'),$('#fCo'),async f=>{let t;try{t=await f.text()}catch(e){return unread()}coText=t;coName=f.name;coFits=false;$('#dCoT').textContent=f.name;$('#dCo').classList.add('done');read()});
 for(const i of['#side','#turn','#all','#basis'])$(i).onchange=()=>read();
 const li=a=>'<ul>'+a.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join('')+(a.length>40?`<li>… and ${a.length-40} more</li>`:'')+'</ul>';
 const icon=k=>`<svg class="ico" style="margin-top:2px"><use href="#i-${k=='good'?'ok':k=='bad'?'bad':k=='warn'?'skip':'info'}"/></svg>`;
@@ -234,14 +236,17 @@ function newRun(){const next=OLD.length&&N&&R.length>=N;R=[];if(next){OLD=[];sav
 // kept in this browser, so the board and the first position's results are back when the page is opened again
 function save(){if(W)try{LS.board=JSON.stringify({layText,layName,coText,coName,side:$('#side').value,turn:$('#turn').value,all:$('#all').value,basis:$('#basis').value,base:BASE,old:OLD})}catch(e){delete LS.board}}
 function noBoard(t){delete LS.board;P=[];R=[];OLD=[];W=H=N=run=LEFT=0;ID=BASE='';running=false;plan('bad',t);$('#dashSub').textContent='No board loaded.';renderRes();drawMap();kpis()}
+function refuse(t){B=CO=null;noBoard(esc(t));$('#rNotes').innerHTML=noteH('bad',esc(t));$('#cNotes').innerHTML='';[...$('#rStats').children].forEach(c=>c.firstChild.textContent='–')}
 // auto=1: nobody chose this board just now (page opened again, tester restarted), so it never replaces another board in the tester
 async function read(auto){if(!layText)return;pend=0;B=null;CO=null;
-try{B=readBoard(layText,$('#side').value=='1')}catch(e){noBoard(esc(e.message));$('#rNotes').innerHTML=noteH('bad',esc(e.message));return}
+try{B=readBoard(layText,$('#side').value=='1')}catch(e){refuse(e.message);return}
 const r=B.routing;[r.tracks,r.vias,r.zones,r.layers].forEach((v,i)=>$('#rStats').children[i].firstChild.textContent=v);let h='';
-if(!r.tracks&&!r.zones)h+=noteH('warn','<b>No routed copper in this layout.</b> Choose “Net names only” to test against the net names, or route the board in KiCad first.');
+if(B.altium&&B.w==152.4&&B.h==101.6)h+=noteH('warn','<b>152.4 × 101.6 mm is the size Altium gives every new board.</b> If your real board is smaller, give it its shape in Altium: select its edge lines, then Design > Board Shape > Define Board Shape from Selected Objects. Save, then load the file again.');
+if(B.planes.length)h+=noteH('warn',`<b>The copper of the split plane ${esc(B.planes.join(', '))} is not read.</b> Choose “Net names only” for this board.`);
+if(!r.tracks&&!r.zones)h+=noteH('warn','<b>No routed copper in this layout.</b> Choose “Net names only” to test against the net names, or route the board first.');
 if(r.split.length)h+=noteH('warn',`<b>${r.split.length} nets are not fully routed.</b> Their pads are not joined by copper, so with “Routed copper” the tester expects them to be <b>apart</b> on the bare board.`,li(r.split.map(s=>`${s.net}: ${s.parts} separate pieces`)));
 if(r.merged.length)h+=noteH('warn',`<b>Copper joins ${r.merged.length} groups of different nets</b> (a closed solder jumper, a net tie, or a short in the layout). With “Routed copper” the tester expects them to be <b>connected</b>.`,li(r.merged.map(m=>m.join(' + '))));
-if(r.unfilled.length)h+=noteH('warn',`<b>${r.unfilled.length} zones have no fill saved.</b> In KiCad press B (fill all zones), save, then load the file again.`);
+if(r.unfilled.length)h+=noteH('warn',`<b>${r.unfilled.length} copper ${r.unfilled.length==1?'area is':'areas are'} saved without copper.</b> ${B.altium?'In Altium choose Tools > Polygon Pours > Repour All':'In KiCad press B (fill all zones)'}, save, then load the file again.`);
 if(!h)h=noteH('good','Every net is one piece of copper and no copper joins two nets.');
 const L=B.left,out=(k,one,many)=>{if(L[k].length)h+=noteH(k=='outside'?'warn':'info',`<b>${L[k].length} ${L[k].length==1?'pad '+one:'pads '+many}</b> and left out of the test.`,li(L[k]))};
 out('covered','is covered by solder mask','are covered by solder mask');out('bare','has no copper around its hole','have no copper around their holes');out('outside','lies outside the board outline','lie outside the board outline');out('edge','is less than 0.6 mm from the board edge','are less than 0.6 mm from the board edge');
@@ -252,10 +257,10 @@ let blocked=false;
 if(coText){try{CO=crossCheck(B.cop,readCoordinates(coText,coName));const x=[];if(CO.moved&&CO.moved.length)x.push(...CO.moved);if(CO.missingInLayout&&CO.missingInLayout.length)x.push('Not in the layout: '+CO.missingInLayout.slice(0,30).join(', '));
 let t=`<b>${esc(CO.label)}:</b> ${esc(CO.text)}`;if(CO.missingInFile&&CO.missingInFile.length)t+=` <span class="soft">${CO.missingInFile.length} layout ${CO.label.startsWith('IPC')?'pads':'parts'} are not in the file.</span>`;
 let hh=noteH(CO.ok?'good':'bad',t,x.length?li(x):'');if(CO.netWarn&&CO.netWarn.length)hh+=noteH('warn',`<b>${CO.netWarn.length} nets of the test netlist are not one piece of copper in the layout.</b>`,li(CO.netWarn));$('#cNotes').innerHTML=hh;blocked=!CO.ok;coFits=CO.ok}
-catch(e){$('#cNotes').innerHTML=noteH('bad',esc(e.message));blocked=true}}else $('#cNotes').innerHTML='<p class="soft">Add a coordinate file to compare every pad with the layout.</p>';
+catch(e){$('#cNotes').innerHTML=noteH('bad',esc(e.message));blocked=true}}else $('#cNotes').innerHTML='<p class="soft">Add a coordinate file to compare its positions with the layout.</p>';
 const hold=holdProblems(B,+$('#turn').value);if(hold.length){const t=`<b>This board does not fit the clamp like this:</b> ${esc(hold.join('; '))}.${holdProblems(B,1-$('#turn').value).length?'':' Lying the other way it fits: change “Position” under “How the board lies”.'}`;$('#rNotes').innerHTML+=noteH('bad',t);noBoard(t);return}
 EYE=hold.eye?eyePads(B.pads,B.w,B.h,+$('#turn').value):null;if(hold.eye&&!EYE){noBoard('<b>The tester cannot find out how this board lies:</b> its sides are not straight, and it has no two pads far enough apart to line it up by eye.');return}
-if(blocked){noBoard('The board is <b>not</b> loaded into the tester, because the two files do not agree. Export both files again from the same KiCad board, or remove the coordinate file.');return}
+if(blocked){noBoard('The board is <b>not</b> loaded into the tester, because the two files do not agree. Export both files again from the same board, or remove the coordinate file.');return}
 await load(B.pads.map(p=>({...p,net:$('#basis').value=='net'?p.design:p.net})),B.w,B.h,B.other?` ${B.other} pads are on the other side and need their own test.`:'',auto===1);
 save()}
 async function restore(){let o;try{o=JSON.parse(LS.board||'null')}catch(e){}if(!o||!o.layText)return;
@@ -293,7 +298,7 @@ const a=P[pr[0]],b=P[pr[1]],[x1,y1]=xy(a),[x2,y2]=xy(b),r=rad(),key=pr.join();
 if(g.dataset.k!=key){g.dataset.k=key;g.innerHTML=`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--acc)" stroke-width="${r*.5}" stroke-dasharray="${r} ${r*.8}"/>`+[[x1,y1],[x2,y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r*2.4}" fill="none" stroke="var(--acc)" stroke-width="${r*.6}"><animate attributeName="r" values="${r*1.6};${r*3};${r*1.6}" dur="1.2s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${r*1.1}" fill="var(--acc)"/>`).join('')}
 $('#nowA').textContent=a.name;$('#nowB').textContent=b.name;$('#nowAn').textContent=a.net;$('#nowBn').textContent=b.net;$('#nowTag').textContent=eye?'Pads for lining up':a.net==b.net?'Open test: should connect':'Short test: should be apart'}
 const tip=$('#tip');$('#map').addEventListener('pointermove',e=>{const i=e.target.dataset&&e.target.dataset.i;if(i===undefined){tip.style.display='none';return}const p=P[+i];
-tip.innerHTML=`<b>${esc(p.name)}</b><br><span class="soft">${esc(p.net)}</span>${p.design&&p.design!=p.net?`<br><span class="faint">KiCad net: ${esc(p.design)}</span>`:''}<br><span class="faint">${p.x.toFixed(2)}, ${p.y.toFixed(2)} mm from the front left corner</span>`;tip.style.display='block';tip.style.left=Math.min(innerWidth-290,e.clientX+14)+'px';tip.style.top=e.clientY+14+'px'});
+tip.innerHTML=`<b>${esc(p.name)}</b><br><span class="soft">${esc(p.net)}</span>${p.design&&p.design!=p.net?`<br><span class="faint">Net in the layout: ${esc(p.design)}</span>`:''}<br><span class="faint">${p.x.toFixed(2)}, ${p.y.toFixed(2)} mm from the front left corner</span>`;tip.style.display='block';tip.style.left=Math.min(innerWidth-290,e.clientX+14)+'px';tip.style.top=e.clientY+14+'px'});
 $('#map').addEventListener('pointerleave',()=>tip.style.display='none');
 // results
 const kind=x=>x[4]==1?'pass':x[4]==2?(x[2]?'open':'short'):'skip';
@@ -323,7 +328,7 @@ const seg=[['var(--good)',C.pass],['var(--bad)',C.open+C.short],['var(--warn)',C
 const F=A.map((x,n)=>[x,n]).filter(([x])=>x[4]==2).slice(-30).reverse();$('#log').innerHTML=F.length?F.map(([x,n])=>{const[a,b,na,nb]=pn(x);return`<li><span class="tag FAIL" style="min-width:62px"><svg class="ico"><use href="#i-bad"/></svg>${x[2]?'OPEN':'SHORT'}</span><span>${esc(a)} – ${esc(b)}<br><span class="faint">${esc(na==nb?na:na+' / '+nb)} · test ${n+1}</span></span></li>`}).join(''):'<li class="faint">No faults yet.</li>'}
 // test
 $('#run').onclick=async()=>{const d=await cmd({do:'test',board:ID||'-'});if(d.ok){newRun();run=t0=0;running=true;renderRes();marks();kpis()}
-else if(/^another board/.test(d.error)){if(W)await read();tell(!W?'Load a board first: choose its KiCad file under Board files':mine()?'The tester held another board. The board of this page is loaded now: check that it is the one in the clamp, then press Start test again':'The tester holds another board')}};
+else if(/^another board/.test(d.error)){if(W)await read();tell(!W?'Load a board first: choose its layout file under Board files':mine()?'The tester held another board. The board of this page is loaded now: check that it is the one in the clamp, then press Start test again':'The tester holds another board')}};
 $('#over').onclick=()=>cmd({do:'over',n:0});
 $('#touch').onclick=async()=>{const d=await cmd({do:'touch'});if(!d.error){note=d.connected?'The two tips are connected':'The two tips are not connected';say(note)}};
 // status
@@ -352,4 +357,4 @@ running=S.busy&&(S.feeling||S.current>=0)}
 $('#dashHint').textContent=!N||!mine()||running||R.length>=N?'':S.clamp!='closed'?S.eye?'Close the clamp, then line up the board.':'Close the clamp, then start.':lined()?'Press Start test.':'Now line up the board.';
 kpis();curPair()}catch(e){pill('#pConn','off','Offline');say(OFFLINE,1)}setTimeout(poll,500)}
 drawMap();kpis();first=0;addEventListener('load',poll);   // after dash.js has put in the USB link; it brings the saved board back when it connects
-</script><script src="dash.js?v=7"></script></body></html>
+</script><script src="dash.js?v=8"></script></body></html>

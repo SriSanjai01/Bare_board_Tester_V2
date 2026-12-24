@@ -2,3 +2,4 @@
 *.stl binary
 *.png binary
 *.step -text
+*.PcbDoc binary

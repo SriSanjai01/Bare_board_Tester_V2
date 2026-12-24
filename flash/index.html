@@ -53,12 +53,13 @@ input[type=number]{height:36px;width:80px;padding:0 8px;border:1px solid var(--l
 <div class="row" style="margin-top:12px"><label class="soft">Width <input type="number" id="w" value="100" min="60" max="160"></label><label class="soft">Depth <input type="number" id="h" value="100" min="60" max="160"></label><button class="btn" id="open">Open the clamp</button><span class="faint">Close and the full set-up are on the dashboard.</span></div></div>
 <p class="faint">Nothing on this page sends a board coordinate. Arm moves and the set-up steps are on the dashboard, where the firmware checks every limit.</p>
 </main>
-<script src="../shared/link.js?v=7"></script>
+<script src="../shared/link.js?v=8"></script>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <script>
 const $ = id => document.getElementById(id);
 if (!Link.supported) $('nousb').hidden = false;
-fetch('manifest.json').then(r => r.json()).then(m => $('fwinfo').textContent = `Firmware ${m.version}, built ${m.built}`).catch(() => {});
+const offer = fetch('manifest.json').then(r => r.json()).catch(() => ({}));   // the firmware this page installs
+offer.then(m => { if (m.version) $('fwinfo').textContent = `Firmware ${m.version}, built ${m.built}`; });
 const M = ['Left arm, front motor (GPIO16)', 'Left arm, back motor (GPIO17)', 'Right arm, back motor (GPIO18)', 'Right arm, front motor (GPIO19)', 'Left probe lift (GPIO21)', 'Right probe lift (GPIO22)', 'Clamp left pad (GPIO25)', 'Clamp right pad (GPIO26)', 'Clamp front pad (GPIO27)', 'Clamp back pad (GPIO13)'];
 $('motors').innerHTML = M.map((n, i) => `<div class="m"><b>${n}</b><span class="faint" id="u${i}">off</span><div class="row">${i == 4 || i == 5 ? `<button class="btn" data-lift="${i - 4}" data-x="-5">−5°</button><button class="btn" data-lift="${i - 4}" data-x="5">+5°</button>` : ''}<button class="btn" data-c="${i}">Centre</button></div></div>`).join('');
 function show(mode) {
@@ -73,7 +74,8 @@ $('go').onclick = async () => {
   list.textContent = '';
   let c = check('The ESP32 answers on the USB port and runs the V2 firmware.');
   let h; try { h = await Link.connect(); c(true); } catch (e) { c(false, '– ' + e.message); return; }
-  check('It has the newest firmware.')(h.old ? null : true, h.old ? '– no, an older version. Press “Install the V2 firmware” above, and say No to erasing: the saved set-up stays.' : `– version ${h.fw}.`);
+  const { version } = await offer, update = 'Press “Install the V2 firmware” above, and say No to erasing: the saved set-up stays.', behind = !h.old && version && version !== h.fw;
+  check('It has the newest firmware.')(h.old || behind ? null : true, h.old ? '– no, an older version. ' + update : behind ? `– version ${h.fw} works, version ${version} is newer. ${update}` : `– version ${h.fw}.`);
   let s; try { s = await Link.status(); } catch (e) { check('The tester answers a second time.')(false, '– no answer. Press Connect and check again.'); return; }
   check('All motors are off after start-up, as they should be.')(s.us.every(u => !u), s.us.some(u => u) ? '– some motor already has a signal.' : '');
   check('Probe heights saved.')(s.up[0] && s.up[1] && s.down[0] && s.down[1] ? true : null, s.heights ? '' : '– not yet: set them on the dashboard (Set-up).');

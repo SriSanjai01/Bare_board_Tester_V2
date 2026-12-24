@@ -15,7 +15,7 @@ Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The f
 - Four flat pads, each on its own small motor, push the board to the exact middle, whatever its shape. Two pad sizes for each direction: 60 to 99 mm and 100 to 160 mm.
 - The fixed parts join with grooves and printed pins. Bolts and nuts only at the 4 elbows and 2 wrists.
 - **Position sensing.** A magnetic angle sensor (AS5600) on every arm crank reads where each arm really is, after the gears and the horn. Every move is watched and every landing is corrected until the tip is within 0.25 mm of the target. A blocked arm or a slipped horn stops the arms within a few degrees, and the arms start where they stand at power-up, with no parking by hand. A touch sensor on each probe checks that the needle really landed, and at the right height. Before each test the probes feel the board edges, so the firmware knows where the board lies and how big it is.
-- The dashboard reads the KiCad layout and follows its routed copper. A coordinate file (IPC-D-356 or position file) double-checks every pad. The ESP32 probes pair after pair, and opens and shorts show up live.
+- The dashboard reads the board straight from **Altium** (`.PcbDoc`) or **KiCad** (`.kicad_pcb`) and follows its routed copper. Altium's pick and place file, or KiCad's test netlist or position file, double-checks the positions. The ESP32 probes pair after pair, and opens and shorts show up live.
 
 ## 1. Print
 
@@ -182,7 +182,7 @@ FIRST SET-UP (the page leads you through it)
 4. Arms, the first time only: by hand, put each tip above its cross 1. Then switch on.
 5. Calibrate: 5 crosses for each arm, with the printed cross sheet. From them the tester learns its angle sensors and the real sizes of your printed arms, so set each tip exactly: look along both lines of the cross, last steps 0.2 mm.
    Clamp trims: open for 100 mm and measure the pads, then open for 160 mm and measure again.
-6. Board files: choose the layout (.kicad_pcb) and, if you have it, the coordinate file. Then Live test > Start test.
+6. Board files: choose the layout (.PcbDoc from Altium or .kicad_pcb from KiCad) and, if you have it, the coordinate file. Then Live test > Start test.
 The set-up stays saved when the power is off.
 
 EVERY TIME YOU SWITCH ON
@@ -200,21 +200,30 @@ and the page says which part and what to check.
 Keep the motor supply switch in reach. Keep fingers away from the arms and gears.
 Try it the first time without a board and with the probes taken out.
 
-THE TWO FILES (export both from the same KiCad board)
-Layout file, .kicad_pcb (required): the pads, the board outline and the routing. Files of KiCad 5 to 10 work.
-Coordinate file (optional), one of:
-  IPC-D-356 test netlist (.d356): KiCad > File > Fabrication Outputs > IPC-D-356 Netlist File. Has every pad.
-  Position file (.pos or .csv): KiCad > File > Fabrication Outputs > Component Placement. Has every part.
+THE TWO FILES (both from the same board)
+From Altium:
+  Layout file (required): your saved board itself, .PcbDoc. Nothing to export.
+  Coordinate file (optional), the pick and place file (.csv or .txt): File > Assembly Outputs > Generates pick and
+  place files. Altium saves it in the folder "Project Outputs for ..." beside the project. The normal settings work,
+  in mil or mm. Has every part.
+  The page says 152.4 x 101.6 mm, but your board is smaller? That is the size Altium gives every new board. Select the
+  edge lines of your board, then Design > Board Shape > Define Board Shape from Selected Objects, and save.
+  Ground areas without copper? Tools > Polygon Pours > Repour All, and save.
+From KiCad:
+  Layout file (required): .kicad_pcb. Files of KiCad 5 to 10 work.
+  Coordinate file (optional), one of:
+    IPC-D-356 test netlist (.d356): File > Fabrication Outputs > IPC-D-356 Netlist File. Has every pad.
+    Position file (.pos or .csv): File > Fabrication Outputs > Component Placement. Has every part.
 The page compares every pad (or part) of the coordinate file with the layout. If any is more than 0.05 mm
-away, missing or turned, the board is NOT loaded: the files are from different versions of the board.
+away, missing, turned or on the other side, the board is NOT loaded: the files are from different versions of the board.
 "Remove" takes the coordinate file out again.
 
 HOW THE TEST WORKS
 1. The page reads the board size from the outline and fills it in at the clamp step: the four pads centre the board.
-2. It follows the copper that is really routed: tracks, arcs, vias, filled zones and copper drawn in footprints.
+2. It follows the copper that is really routed: tracks, arcs, vias, copper areas and copper drawn in footprints.
    Pads joined by copper must be connected, all other pads must be apart.
    It warns about nets that are not fully routed and about copper that joins two nets (a closed solder jumper,
-   a net tie, a short in the layout). "What should connect: Net names only" uses the KiCad net names instead.
+   a net tie, a short in the layout). "What should connect: Net names only" uses the net names of the layout instead.
    Left out and listed on the page: pads under solder mask, pads outside the outline or less than 0.6 mm from the
    edge, holes without copper. A pad with a hole wider than 1 mm is touched beside its hole, not in it.
 3. The x and y of every pad go to the ESP32. First each probe feels two board edges, away from the clamp lips:
@@ -232,7 +241,9 @@ Before the first test the probes feel for the edges of the board (up to 2 minute
 The example board (40 pads, 21 copper groups) gives 184 tests, about 16 minutes in all, and 21 more after the quarter turn.
 Pads that cannot be reached like this: turn the board a quarter turn to the left, choose that position, test again.
 The report then holds both positions.
-demo_100x100.kicad_pcb with demo_100x100.d356 and demo_100x100-pos.csv are example files to try the page with.
+Example files to try the page with, the same board from both programs:
+  Altium: demo_100x100.PcbDoc with "Pick Place for demo_100x100.csv"
+  KiCad: demo_100x100.kicad_pcb with demo_100x100.d356 or demo_100x100-pos.csv
 The example has 6 nets left partly unrouted on purpose, so the routing warning shows.
 
 ROUND BOARDS (and others without straight sides)
@@ -265,4 +276,4 @@ In the simulation (realistic servo errors, sensor noise, magnet errors, and arms
 
 These pictures are from the simulation, with an open and a short hidden in the example board: the dashboard found exactly those two.
 
-[Cross sheet for the calibration](Firmware/cross_sheet.pdf) (print at 100 %) · [Example board](Firmware/demo_100x100.kicad_pcb) with its [test netlist](Firmware/demo_100x100.d356) and [position file](Firmware/demo_100x100-pos.csv)
+[Cross sheet for the calibration](Firmware/cross_sheet.pdf) (print at 100 %) · Example board for Altium: [layout](Firmware/demo_100x100.PcbDoc) and [pick and place file](Firmware/Pick%20Place%20for%20demo_100x100.csv) · the same board for KiCad: [layout](Firmware/demo_100x100.kicad_pcb), [test netlist](Firmware/demo_100x100.d356) and [position file](Firmware/demo_100x100-pos.csv)

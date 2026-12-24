@@ -39,7 +39,7 @@ function parseSexpr(text) {
     }
   }
   skip();
-  if (text[i] !== "(") throw new Error("This does not look like a KiCad file");
+  if (text[i] !== "(") throw new Error("This is not a board file. Choose the layout: .PcbDoc from Altium or .kicad_pcb from KiCad");
   return list();
 }
 
@@ -293,7 +293,9 @@ function copperGroups(root) {
     const prop = children(fp, "property").find((p) => p[1] === "Reference"), old = children(fp, "fp_text").find((p) => p[1] === "reference");
     const ref = prop ? prop[2] : old ? old[2] : "?";
     const side = (child(fp, "layer") || [])[1] === "B.Cu" ? "bottom" : "top";
-    parts.push({ ref, x: num(at[1]), y: num(at[2]), rot: turn, side });
+    const pins = children(fp, "pad").filter((p) => child(p, "at")).map((p) => { const a = child(p, "at"); return { n: p[1], ...toBoard({ x: num(a[1]), y: num(a[2]) }) }; });
+    const middle = (k) => { const l = pins.map((p) => p[k]); return (Math.min(...l) + Math.max(...l)) / 2; };   // between its outermost pads
+    parts.push({ ref, x: num(at[1]), y: num(at[2]), rot: turn, side, mid: pins.length ? { x: middle("x"), y: middle("y") } : null, first: pins.find((p) => p.n === "1") });
     for (const g of fp) if (isList(g)) drawing(g, toBoard, () => { owners.push({ kind: "drawing", net: "" }); return owners.length - 1; });
     for (const pad of children(fp, "pad")) {
       const pos = child(pad, "at");
@@ -479,9 +481,245 @@ function bandInside(p, P, B) {
   return c;
 }
 
-// ---- The coordinate file: IPC-D-356 test netlist (.ipc, .d356) or a KiCad position file (.pos, .csv) ----
+// ---- The layout file: a KiCad board (.kicad_pcb) is text already, an Altium board (.PcbDoc) is turned into it ----
+function boardText(bytes) {
+  const is = (...l) => l.every((x, i) => bytes[i] === x);
+  if (is(0xd0, 0xcf, 0x11, 0xe0)) return altiumBoard(bytes);
+  if (is(0x50, 0x4b)) throw new Error("This is a zip file. Unpack it first, then choose the board in it: .PcbDoc from Altium or .kicad_pcb from KiCad");
+  const text = new TextDecoder().decode(bytes), start = text.slice(0, 3000);
+  if (/\|RECORD=Board/i.test(start)) throw new Error("This Altium board was saved as text. In Altium choose File > Save As and the type PCB Binary Files (*.PcbDoc), then load that file");
+  if (/^\s*\[Design\]/i.test(start)) throw new Error("This is an Altium project. Choose the board of the project, the file that ends with .PcbDoc");
+  return text;
+}
+
+// An Altium board is a small file system (Microsoft's compound file) with one table for each kind of thing: Pads6, Tracks6, Vias6, Regions6 ...
+// altiumBoard() turns it into the text of a KiCad board, so both kinds are checked, stored and tested the same way from there on.
+// Altium counts in 1/10000 mil, its y points upwards, and 65535 means "none".
+function compoundFile(b) {   // -> a function that gives the bytes of one of the files inside, or null
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), u = (p) => v.getUint32(p, true), S = 1 << v.getUint16(30, true), M = 1 << v.getUint16(32, true), END = 0xfffffffa;
+  const at = (n) => (n + 1) * S, list = (n) => Array.from({ length: S / 4 }, (_, i) => u(at(n) + 4 * i)), max = b.length / M + 9;
+  const chain = (n, table) => { const out = []; for (; n < END; n = table[n]) { if (n === undefined || out.length > max) throw new RangeError(); out.push(n); } return out; };
+  const where = Array.from({ length: 109 }, (_, i) => u(76 + 4 * i));   // the sectors that hold the table of sectors
+  for (let n = u(68), k = 0; n < END; k++) { if (k > max) throw new RangeError(); const l = list(n); n = l.pop(); where.push(...l); }
+  const fat = [];
+  for (const n of where) if (n < END) for (const x of list(n)) fat.push(x);
+  const join = (parts, size) => { const out = new Uint8Array(size); let p = 0; for (const q of parts) { const s = q.subarray(0, size - p); out.set(s, p); p += s.length; } if (p < size) throw new RangeError(); return out; };
+  const big = (n, size) => join(chain(n, fat).map((s) => b.subarray(at(s), at(s) + S)), size);
+  const dirs = [];
+  for (const s of chain(u(48), fat)) for (let p = at(s); p < at(s) + S; p += 128) {
+    let name = "";
+    for (let k = 0; k < v.getUint16(p + 64, true) / 2 - 1; k++) name += String.fromCharCode(v.getUint16(p + 2 * k, true));
+    dirs.push({ name: name.toLowerCase(), type: b[p + 66], near: [u(p + 68), u(p + 72)], sub: u(p + 76), start: u(p + 116), size: u(p + 120) });
+  }
+  const files = new Map(), seen = new Set(), walk = [[dirs[0].sub, ""]];
+  while (walk.length) {
+    const [i, path] = walk.pop(), d = dirs[i];
+    if (!d || seen.has(i)) continue;
+    seen.add(i);
+    for (const n of d.near) walk.push([n, path]);
+    if (d.type === 2) files.set(path + d.name, d); else if (d.type === 1) walk.push([d.sub, path + d.name + "/"]);
+  }
+  let mini = null, small = null;   // files under 4 kB share a file of their own
+  return (path) => {
+    const d = files.get(path.toLowerCase());
+    if (!d) return null;
+    if (d.size >= u(56)) return big(d.start, d.size);
+    if (!mini) { mini = dirs[0].size ? big(dirs[0].start, dirs[0].size) : new Uint8Array(0); small = chain(u(60), fat).flatMap(list); }
+    return join(chain(d.start, small).map((s) => mini.subarray(s * M, s * M + M)), d.size);
+  };
+}
+function altiumBoard(bytes) {
+  try { return altiumText(compoundFile(bytes)); }
+  catch (e) { if (e instanceof RangeError || e instanceof TypeError) throw new Error("This Altium file is damaged or was not copied completely"); throw e; }
+}
+function altiumText(read) {
+  const NONE = 65535, table = (name) => read(name + "/Data") || new Uint8Array(0), view = (s) => new DataView(s.buffer, s.byteOffset, s.byteLength);
+  if (!read("Board6/Data")) throw new Error(read("FileHeader") && read("Storage") ? "This is an Altium schematic. Choose the board, the file that ends with .PcbDoc" : "This Altium file has no board in it. Choose the file that ends with .PcbDoc");
+  // a line of text: |NAME=GND|LAYER=TOP|... A name with other letters is there a second time, as %UTF8%NAME
+  const line = (s) => {
+    let t = "";
+    for (let i = 0; i < s.length; i += 8192) t += String.fromCharCode(...s.subarray(i, i + 8192));
+    const o = Object.create(null);
+    for (const f of t.replace(/\0+$/, "").split("|")) { const k = f.indexOf("="); if (k > 0) o[f.slice(0, k).toUpperCase()] = f.slice(k + 1); }
+    for (const k in o) if (k.startsWith("%UTF8%")) o[k.slice(6)] = new TextDecoder().decode(Uint8Array.from(o[k], (c) => c.charCodeAt(0)));
+    return o;
+  };
+  // the tables: things in words have their length in front, things in numbers their kind and then one or more blocks with a length each
+  const cut = (name, blocks, kind) => {
+    const s = table(name), v = view(s), out = [];
+    for (let p = 0; p + 4 <= s.length;) { p += kind; const l = []; for (let i = 0; i < blocks; i++) { const n = v.getUint32(p, true); if (p + 4 + n > s.length) throw new RangeError(); l.push(s.subarray(p + 4, p + 4 + n)); p += 4 + n; } out.push(l); }
+    return out;
+  };
+  const lines = (name) => cut(name, 1, 0).map(([s]) => line(s)), things = (name, blocks = 1) => cut(name, blocks, 1);
+  const word = (s) => String.fromCharCode(...s.subarray(1, 1 + s[0]));
+  const mil = (t) => parseFloat(t) * 0.0254 || 0, int = (v, p) => v.getInt32(p, true) * 2.54e-6, index = (v, p) => v.getUint16(p, true);
+  const F = (x) => String(+x.toFixed(4) || 0), Q = (t) => '"' + String(t).replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/g, " ") + '"', xy = (name, p) => `(${name} ${F(p.x)} ${F(p.y)})`;
+  const point = (v, p) => ({ x: int(v, p), y: -int(v, p + 4) });   // y downwards from here on
+  const out = [];
+
+  // the copper layers from top to bottom. Altium's numbers: 1 top, 2 to 31 inside, 32 bottom, 39 to 54 planes, 74 all of them
+  const B = Object.assign({}, ...lines("Board6")), stack = [];
+  for (let l = 1; l && !stack.includes(l); l = +B[`LAYER${l}NEXT`] || 0) stack.push(l);
+  if (stack.length < 2 && !("LAYER1NEXT" in B)) stack.push(32);
+  const cu = new Map(stack.map((l, i) => [l, l === 1 ? "F.Cu" : l === 32 ? "B.Cu" : `In${i}.Cu`])), planes = stack.filter((l) => l > 32);
+  const on = (l) => (l === 74 ? stack : stack.includes(l) ? [l] : []);
+  const number = (name) => (/^MID\d+$/.test(name) ? +name.slice(3) + 1 : /^PLANE\d+$/.test(name) ? +name.slice(5) + 38 : { TOP: 1, BOTTOM: 32, MULTILAYER: 74 }[name]);
+  const nets = lines("Nets6").map((r) => r.NAME || ""), net = (i) => (i === NONE ? "" : nets[i] || ""), N = (name) => (name ? ` (net ${Q(name)})` : "");
+  const planeNet = (l) => B[`PLANE${l - 38}NETNAME`] || "";
+
+  // lines and arcs. An arc runs to the left from its first angle to its second one
+  const place = (c, r, a) => ({ x: c.x + r * Math.cos((a * Math.PI) / 180), y: c.y - r * Math.sin((a * Math.PI) / 180) });
+  const arc = (kind, c, r, a, b, rest) => {   // at most half a circle in one piece
+    while (b <= a) b += 360;
+    const n = b - a > 180 ? 2 : 1, d = (b - a) / n;
+    for (let i = 0; i < n; i++) out.push(`(${kind} ${xy("start", place(c, r, a + i * d))} ${xy("mid", place(c, r, a + (i + 0.5) * d))} ${xy("end", place(c, r, a + (i + 1) * d))} ${rest})`);
+  };
+  const corners = (o) => {   // KIND0, VX0, VY0 ...: a line or an arc from each corner to the next
+    const p = [];
+    for (let i = 0; `VX${i}` in o; i++) p.push({ x: mil(o["VX" + i]), y: -mil(o["VY" + i]), arc: +o["KIND" + i] ? [{ x: mil(o["CX" + i]), y: -mil(o["CY" + i]) }, mil(o["R" + i]), parseFloat(o["SA" + i]) || 0, parseFloat(o["EA" + i]) || 0] : null });
+    return p;
+  };
+  const EDGE = '(stroke (width 0.05) (type solid)) (layer "Edge.Cuts")', shape = corners(B), rim = [];
+  shape.forEach((c, i) => {
+    const d = shape[(i + 1) % shape.length];
+    rim.push(c);
+    if (c.arc) {
+      let [m, r, a, b] = c.arc;
+      arc("gr_arc", m, r, a, b, EDGE);
+      while (b <= a) b += 360;
+      const pts = Array.from({ length: 31 }, (_, k) => place(m, r, a + ((b - a) * (k + 1)) / 32));
+      rim.push(...(Math.hypot(pts[0].x - c.x, pts[0].y - c.y) < Math.hypot(pts[30].x - c.x, pts[30].y - c.y) ? pts : pts.reverse()));
+    } else if (Math.hypot(c.x - d.x, c.y - d.y) > 1e-4) out.push(`(gr_line ${xy("start", c)} ${xy("end", d)} ${EDGE})`);
+  });
+
+  // an area with holes as one line around it: every hole is reached by a cut from the left
+  const around = (outer, holes) => {
+    let pts = [...outer];
+    const left = (h) => h.reduce((m, p, i) => (p.x < h[m].x ? i : m), 0);
+    for (const h of holes.filter((h) => h.length > 2).map((h) => ({ h, i: left(h) })).sort((a, b) => a.h[a.i].x - b.h[b.i].x)) {
+      const p = h.h[h.i];
+      let best = -1, x = -Infinity;
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[k], b = pts[(k + 1) % pts.length];
+        if ((a.y > p.y) === (b.y > p.y)) continue;
+        const c = a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y);
+        if (c <= p.x && c > x) { x = c; best = k; }
+      }
+      if (best < 0) continue;   // not inside: no hole
+      pts = [...pts.slice(0, best + 1), { x, y: p.y }, ...h.h.slice(h.i), ...h.h.slice(0, h.i), p, { x, y: p.y }, ...pts.slice(best + 1)];
+    }
+    return pts;
+  };
+  const list = (pts) => `(pts ${pts.map((p) => xy("xy", p)).join(" ")})`;
+  const zone = (name, l, edge, fills) => out.push(`(zone${N(name)} (layer "${cu.get(l)}") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.2) (thermal_bridge_width 0.2)) (polygon ${list(edge)})${fills.map((f) => ` (filled_polygon (layer "${cu.get(l)}") ${list(f)})`).join("")})`);
+
+  // parts and their pads. A pad without a part belongs to the part "Free", as Altium calls it
+  const parts = lines("Components6").map((r) => ({ ref: r.SOURCEDESIGNATOR || "?", kind: r.PATTERN || "", x: mil(r.X), y: -mil(r.Y), turn: parseFloat(r.ROTATION) || 0, back: r.LAYER === "BOTTOM", pads: [] }));
+  for (const [s, t] of things("Texts6", 2)) if (s[41]) { const c = parts[index(view(s), 7)], name = word(t); if (c && name && name[0] !== ".") c.ref = name; }
+  const free = { ref: "Free", kind: "", x: 0, y: 0, turn: 0, pads: [] }, used = new Map();
+  for (const [title, , , , g, x] of things("Pads6", 6)) {
+    const v = view(g), layers = on(g[0]).filter((l) => l < 33), more = x.length > 595 ? view(x) : null, hole = int(v, 45), plated = g[60] !== 0, mode = g[62], turn = v.getFloat64(52, true) || 0, name = net(index(v, 3)), c = point(v, 13);
+    const part = parts[index(v, 7)] || free;
+    let num = word(title);
+    if (part === free) { const n = (used.get(num) || 0) + 1; used.set(num, n); if (n > 1) num += ` (${n})`; }
+    const look = (l) => {   // how the pad's copper looks on a layer
+      const k = !mode || l === 1 ? 0 : l === 32 ? 2 : 1, i = !mode || l === 1 ? 0 : l === 32 ? 31 : l - 1, inner = mode === 2 && k === 1 && more && l < 31;
+      const w = inner ? int(more, 4 * (l - 2)) : int(v, 21 + 8 * k), h = inner ? int(more, 116 + 4 * (l - 2)) : int(v, 25 + 8 * k), kind = inner ? x[230 + l] : g[49 + k], r = more && x[531] && x[532 + i] === 9 ? x[564 + i] / 200 : -1;
+      const dx = more ? int(more, 275 + 4 * i) : 0, dy = more ? -int(more, 403 + 4 * i) : 0;
+      return { w, h, shift: dx || dy ? ` (offset ${F(dx)} ${F(dy)})` : "",
+        shape: r >= 0 ? ["roundrect", ` (roundrect_rratio ${F(Math.min(0.5, r))})`] : kind === 1 ? [Math.abs(w - h) < 1e-6 ? "circle" : "oval", ""] : kind === 3 ? ["roundrect", " (roundrect_rratio 0) (chamfer_ratio 0.25) (chamfer top_left top_right bottom_left bottom_right)"] : ["rect", ""] };
+    };
+    const slot = more && x[262] === 2 && int(more, 263) > hole ? int(more, 263) : 0, upright = slot && Math.round((more.getFloat64(267, true) || 0) / 90) % 2;
+    const dw = slot && !upright ? slot : hole, dh = upright ? slot : hole;
+    const looks = layers.map((l) => ({ l, ...look(l) })), ring = looks.filter((s) => s.w > 0 && s.h > 0 && (plated || !hole || s.w > dw + 1e-3 || s.h > dh + 1e-3));
+    const pos = rotate(c.x - part.x, c.y - part.y, -part.turn), at = `(at ${F(pos.x)} ${F(pos.y)} ${F(turn)})`;
+    const drill = (shift) => (hole > 0 ? ` (drill${slot ? ` oval ${F(dw)} ${F(dh)}` : ` ${F(hole)}`}${shift})` : shift ? ` (drill${shift})` : "");
+    const pad = (kind, all) => {   // all: its layers, with the same net and joined by the hole
+      const s = all[0], cover = (bit, s) => g[1] & bit || (g[102] === 2 && -2 * int(v, 90) >= Math.min(s.w, s.h));
+      const names = all.map((s) => cu.get(s.l)).concat(planes.filter((l) => hole > 0 && plated && g[0] === 74 && planeNet(l) === name).map((l) => cu.get(l)));
+      for (const [l, bit, m] of [[1, 32, "F.Mask"], [32, 64, "B.Mask"]]) { const s = all.find((s) => s.l === l); if (s && !cover(bit, s)) names.push(m); }
+      const other = all.filter((o) => o.w !== s.w || o.h !== s.h || o.shape.join() !== s.shape.join() || o.shift !== s.shift).map((o) => ` (layer "${cu.get(o.l)}" (shape ${o.shape[0]}) (size ${F(o.w)} ${F(o.h)})${o.shape[1]}${o.shift})`);
+      part.pads.push(` (pad ${Q(num)} ${kind} ${s.shape[0]} ${at} (size ${F(s.w)} ${F(s.h)})${drill(s.shift)} (layers ${names.map(Q).join(" ")})${s.shape[1]}${N(name)}${other.length ? ` (padstack (mode custom)${other.join("")})` : ""})`);
+    };
+    if (ring.length && (plated || !hole)) pad(hole > 0 ? "thru_hole" : "smd", ring);
+    else if (ring.length) for (const s of ring) pad("thru_hole", [s]);   // a hole without copper on its wall does not join the layers
+    else if (hole > 0) part.pads.push(` (pad ${Q(num)} ${plated ? "thru_hole" : "np_thru_hole"} ${slot ? "oval" : "circle"} ${at} (size ${F(dw)} ${F(dh)})${drill("")} (layers "*.Cu" "*.Mask")${plated ? N(name) : ""})`);
+  }
+  for (const p of free.pads.length ? [...parts, free] : parts) out.push(`(footprint ${Q(p.kind)} (layer "${p.back ? "B.Cu" : "F.Cu"}") (at ${F(p.x)} ${F(p.y)} ${F(p.turn)}) (property "Reference" ${Q(p.ref)} (at 0 0) (layer "F.SilkS"))${p.pads.join("")})`);
+
+  // vias, tracks, arcs, filled boxes. What only keeps copper away is no copper
+  const polygons = lines("Polygons6").map((r) => ({ net: r.NET === undefined ? "" : net(+r.NET), layer: number(r.LAYER), edge: corners(r), off: r.SHELVED === "TRUE", fills: [], drawn: false })), vias = [];
+  for (const [s] of things("Vias6")) {
+    const v = view(s), a = stack.indexOf(s[29]), b = stack.indexOf(s[30]), c = point(v, 13), size = int(v, 21), name = net(index(v, 3)), own = s.length > 202 && s[74] !== 0;
+    if (a < 0 || b < 0) continue;
+    const wide = (l) => (own && l < 33 ? int(v, 75 + 4 * (l - 1)) : size), all = stack.slice(Math.min(a, b), Math.max(a, b) + 1), first = wide(all[0]), other = all.slice(1).filter((l) => F(wide(l)) !== F(first)).map((l) => ` (layer "${cu.get(l)}" (size ${F(wide(l))}))`);
+    vias.push({ c, name, all, r: Math.max(...all.map(wide)) / 2 });
+    out.push(`(via ${xy("at", c)} (size ${F(first)}) (drill ${F(int(v, 25))}) (layers "${cu.get(all[0])}" "${cu.get(all[all.length - 1])}")${other.length ? ` (padstack (mode custom)${other.join("")})` : ""}${N(name)})`);
+  }
+  const copper = (s, v, p = polygons[index(v, 5)]) => { if (s[2] === 2) return []; if (p) p.drawn = true; const name = net(index(v, 3)) || (p ? p.net : ""); return on(s[0]).filter((l) => l < 33).map((l) => [`(layer "${cu.get(l)}")`, N(name)]); };
+  for (const [s] of things("Tracks6")) { const v = view(s); for (const [l, n] of copper(s, v)) out.push(`(segment ${xy("start", point(v, 13))} ${xy("end", point(v, 21))} (width ${F(int(v, 29))}) ${l}${n})`); }
+  for (const [s] of things("Arcs6")) { const v = view(s); for (const [l, n] of copper(s, v)) arc("arc", point(v, 13), int(v, 21), v.getFloat64(25, true), v.getFloat64(33, true), `(width ${F(int(v, 41))}) ${l}${n}`); }
+  for (const [s] of things("Fills6")) {
+    const v = view(s), a = point(v, 13), b = point(v, 21), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, turn = v.getFloat64(29, true) || 0;
+    const pts = [[a.x, a.y], [b.x, a.y], [b.x, b.y], [a.x, b.y]].map(([x, y]) => { const q = rotate(x - c.x, y - c.y, turn); return { x: c.x + q.x, y: c.y + q.y }; });
+    for (const [l, n] of copper(s, v, null)) out.push(`(gr_poly ${list(pts)} (stroke (width 0) (type solid)) (fill yes) ${l}${n})`);
+  }
+
+  // areas: poured polygons, single areas, cut-outs of the board
+  for (const [s] of things("Regions6")) {
+    const v = view(s), size = v.getUint32(18, true), o = line(s.subarray(22, 22 + size)), rings = [], p = polygons[index(v, 5)];
+    for (let k = index(v, 14), at = 22 + size; k >= 0; k--) { const n = v.getUint32(at, true); at += 4; rings.push(Array.from({ length: n }, (_, i) => ({ x: v.getFloat64(at + 16 * i, true) * 2.54e-6, y: -v.getFloat64(at + 16 * i + 8, true) * 2.54e-6 }))); at += 16 * n; }
+    if (+o.KIND || s[2] === 2 && o.ISBOARDCUTOUT !== "TRUE" || rings[0].length < 3) continue;
+    if (o.ISBOARDCUTOUT === "TRUE") { out.push(`(gr_poly ${list(rings[0])} (stroke (width 0.05) (type solid)) (fill no) (layer "Edge.Cuts"))`); continue; }
+    const area = around(rings[0], rings.slice(1));
+    for (const l of on(s[0]).filter((l) => l < 33)) if (p && p.layer === l) p.fills.push(area); else zone(net(index(v, 3)) || (p ? p.net : ""), l, rings[0], [area]);
+  }
+  for (const p of polygons) if (!p.off && cu.has(p.layer) && p.layer < 33 && p.edge.length > 2 && (p.fills.length || !p.drawn)) zone(p.net, p.layer, p.edge, p.fills);
+  // a plane is copper everywhere but around the holes of other nets
+  const mixed = [];
+  for (const l of planes) {
+    const name = planeNet(l);
+    if (nets.includes(name)) zone(name, l, rim, [around(rim, vias.filter((h) => h.name !== name && h.all.includes(l)).map((h) => Array.from({ length: 24 }, (_, i) => place(h.c, (h.r + 0.01) / Math.cos(Math.PI / 24), i * 15))))]);
+    else if (name && name !== "(No Net)") mixed.push(B[`LAYER${l}NAME`] || cu.get(l));
+  }
+  const names = stack.map((l, i) => ` (${l === 1 ? 0 : l === 32 ? 2 : 2 * i + 2} "${cu.get(l)}" ${l > 32 ? "power" : "signal"})`).join("");
+  return `(kicad_pcb (version 20260206) (generator "altium") (general (thickness 1.6)) (layers${names} (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (25 "Edge.Cuts" user))\n${mixed.map((n) => `(property "split plane" ${Q(n)})\n`).join("")}${out.join("\n")}\n)\n`;
+}
+
+// ---- The coordinate file: Altium's pick and place file (.csv, .txt), an IPC-D-356 test netlist (.ipc, .d356) or a KiCad position file (.pos, .csv) ----
+// Altium's pick and place file (File > Assembly Outputs): a few lines about the design, the names of the columns, then one line for each part.
+// A .csv has every text in quotes, a .txt has columns of a fixed width. The place is the middle between the outermost pads (Center, in old
+// files Mid), or else the zero point of the footprint (Ref) or pad 1 (Pad). In mil or mm, with a point or a comma
+function altiumPlaces(lines, h) {
+  const top = lines[h], sep = [",", ";", "\t"].find((d) => top.includes(d)), plain = (t) => t.toLowerCase().replace(/[^a-z]/g, "").replace(/(mm|mils?)$/, "");
+  const cells = (l) => {
+    if (l[0] === '"' && l.endsWith('"')) { const f = l.slice(1, -1).split('"' + sep + '"'); if (l === top || f.length === heads.length) return f; }
+    const f = [""]; let q = false;
+    for (const c of l) if (c === '"') q = !q; else if (c === sep && !q) f.push(""); else f[f.length - 1] += c;
+    return f;
+  };
+  const names = sep ? cells(top) : [...top.matchAll(/\S+(?: [XY](?![^\s(]))?(?: ?\((?:mm|mils?)\))?/gi)], heads = names.map((n) => plain(sep ? n : n[0]));
+  const col = (...l) => heads.findIndex((t) => l.includes(t)), point = ["center", "mid", "ref", "pad"].find((n) => col(n + "x") >= 0 && col(n + "y") >= 0);
+  if (!point) throw new Error("This file has no Center-X and Center-Y columns. In Altium choose File > Assembly Outputs > Generates pick and place files, and leave these two switched on");
+  const at = [col("designator"), col(point + "x"), col(point + "y"), col("rotation"), col("layer", "tb")];
+  const inMil = /mil/i.test(sep ? names[at[1]] : names[at[1]][0]) || !/mm/i.test(sep ? names[at[1]] : names[at[1]][0]) && /units used.*mil/i.test(lines.slice(0, h).join(" "));
+  const field = (l) => {   // the five fields of a line. Without separators: the word that stands under the name of the column
+    if (sep) { const f = cells(l); return at.map((i) => (f[i] || "").trim()); }
+    const words = [...l.matchAll(/\S+/g)];
+    return at.map((i) => { if (i < 0) return ""; const a = names[i].index, b = a + names[i][0].length, under = (w) => Math.min(b, w.index + w[0].length) - Math.max(a, w.index); const w = words.reduce((m, w) => (under(w) > 0 && (!m || under(w) > under(m)) ? w : m), null); return w ? w[0] : ""; });
+  };
+  const parts = [], value = (t) => parseFloat(t.includes(".") ? t : t.replace(",", ".")), mm = (t) => value(t) * (/mil/i.test(t) || inMil && !/mm/i.test(t) ? 0.0254 : 1);
+  for (const l of lines.slice(h + 1)) {
+    const [ref, x, y, rot, side] = field(l.trimEnd());
+    if (ref && isFinite(mm(x)) && isFinite(mm(y))) parts.push({ ref, x: mm(x), y: mm(y), rot: at[3] < 0 ? NaN : value(rot), side: /^b/i.test(side) ? "bottom" : "top" });
+  }
+  if (!parts.length) throw new Error("No parts found in this pick and place file");
+  return { kind: "parts", label: "Altium pick and place file", point: { center: "mid", mid: "mid", ref: "", pad: "first" }[point], parts };
+}
 function readCoordinates(text, fileName) {
-  const lines = text.split(/\r?\n/);
+  if (/^(PK\x03\x04|\(kicad_|\xd0\xcf|\ufffd\ufffd\x11)/.test(text)) throw new Error(text[0] === "P" ? "This is an Excel or zip file. Take the .csv or .txt file as Altium or KiCad wrote it" : "This is a board, not a coordinate file. Choose it as the layout file");
+  const lines = text.replace(/^\ufeff/, "").split(/\r?\n/), names = lines.findIndex((l) => /^\W*designator\b|[,;\t"]designator\b/i.test(l));
+  if (names >= 0) return altiumPlaces(lines, names);
   if (lines.some((l) => /^(317|327|367)/.test(l))) {
     let scale = 0.00254;   // CUST 0 and 2: 0.0001 inch
     const u = lines.find((l) => /^P\s+UNITS/.test(l));
@@ -490,7 +728,7 @@ function readCoordinates(text, fileName) {
     for (const l of lines) {
       if (!/^(317|327)/.test(l)) continue;
       const ref = l.slice(20, 26).trim(), pin = l.slice(27, 31).trim(), net = l.slice(3, 17).trim();
-      const m = /A(\d\d)X([+-]?\d+)Y([+-]?\d+)/.exec(l.slice(30));
+      const m = /A(\d\d)X *([+-]?\d+)Y *([+-]?\d+)/.exec(l.slice(30));   // Altium writes a blank for a plus
       if (!m || !ref || ref === "VIA" || !pin) continue;
       pads.push({ ref, pin, net, x: +m[2] * scale, y: +m[3] * scale, side: m[1] === "02" ? "bottom" : m[1] === "01" ? "top" : "both" });
     }
@@ -506,7 +744,7 @@ function readCoordinates(text, fileName) {
     if (!isFinite(x) || !isFinite(y)) continue;
     parts.push({ ref: f[0], x, y, rot, side });
   }
-  if (!parts.length) throw new Error((fileName || "This file") + " is not an IPC-D-356 or KiCad position file");
+  if (!parts.length) throw new Error((fileName || "This file") + " is no coordinate file: it has to be a pick and place file from Altium (.csv, .txt), an IPC-D-356 test netlist or a position file from KiCad");
   return { kind: "parts", label: "KiCad position file", parts };
 }
 // Both files use y upwards and their own origin: find the shift from the layout, then compare every pad or part.
@@ -520,8 +758,9 @@ function crossCheck(cop, co) {
     for (const p of cop.pads) if (p.num !== "") put(L, p.ref.slice(0, 6) + "." + String(p.num).slice(0, 4), { x: p.c.x, y: -p.c.y, rot: 0, name: p.ref + "." + p.num, group: p.group });
     for (const q of co.pads) put(Fi, q.ref + "." + q.pin, { x: q.x, y: q.y, rot: 0, net: q.net });
   } else {
-    for (const p of cop.parts) if (p.ref && p.ref !== "?") put(L, p.ref, { x: p.x, y: -p.y, rot: p.rot });
-    for (const q of co.parts) if (q.ref) put(Fi, q.ref, { x: q.x, y: q.y, rot: q.rot });
+    const spot = (p) => (co.point ? p[co.point] : p), none = new Set(cop.parts.filter((p) => !spot(p)).map((p) => p.ref));   // no such pad: cannot be compared
+    for (const p of cop.parts) if (spot(p) && p.ref && p.ref !== "?" && p.ref !== "Free") put(L, p.ref, { x: spot(p).x, y: -spot(p).y, rot: p.rot, side: p.side });   // Free: pads without a part
+    for (const q of co.parts) if (q.ref && !none.has(q.ref)) put(Fi, q.ref, { x: q.x, y: q.y, rot: q.rot, side: q.side });
   }
   const one = [...Fi].filter(([k, v]) => v.length === 1 && L.has(k) && L.get(k).length === 1);
   const sx = median(one.map(([k, v]) => v[0].x - L.get(k)[0].x)), sy = median(one.map(([k, v]) => v[0].y - L.get(k)[0].y));
@@ -534,7 +773,7 @@ function crossCheck(cop, co) {
       let best = 0;
       free.forEach((p, n) => { if (Math.hypot(q.x - p.x - sx, q.y - p.y - sy) < Math.hypot(q.x - free[best].x - sx, q.y - free[best].y - sy)) best = n; });
       const p = free.splice(best, 1)[0], dr = Math.abs(((((q.rot - p.rot) % 360) + 540) % 360) - 180);
-      pairs.push({ name: p.name || k, group: p.group, net: q.net, fx: q.x, fy: q.y, lx: p.x, ly: p.y, turned: co.kind === "parts" && dr > 0.5 && Math.abs(dr - 180) > 0.5 ? dr : 0 });
+      pairs.push({ name: p.name || k, group: p.group, net: q.net, fx: q.x, fy: q.y, lx: p.x, ly: p.y, turned: co.kind === "parts" && dr > 0.5 && Math.abs(dr - 180) > 0.5 ? dr : 0, other: /^(top|bottom)$/.test(q.side) && !!p.side && q.side !== p.side });
     }
   }
   for (const k of L.keys()) if (!Fi.has(k)) missingInFile.push(k);
@@ -545,7 +784,7 @@ function crossCheck(cop, co) {
   for (const p of pairs) {
     const e = Math.hypot(p.fx - p.lx - dx, p.fy - p.ly - dy);
     worst = Math.max(worst, e);
-    if (e > 0.05 || p.turned) moved.push(p.name + (e > 0.05 ? ` is ${e.toFixed(2)} mm away` : ` is turned ${p.turned.toFixed(0)}°`));
+    if (e > 0.05 || p.turned || p.other) moved.push(p.name + (e > 0.05 ? ` is ${e.toFixed(2)} mm away` : p.other ? " is on the other side" : ` is turned ${p.turned.toFixed(0)}°`));
   }
   // the test netlist's nets against the copper
   // the test netlist says which pads share a net: does the copper agree?
@@ -634,11 +873,12 @@ function eyePads(pads, w, h, turn) {
 }
 
 // -> { w, h, pads: [{ name, net, design, x, y, room }], other, left, routing, cop } : mm from the front left corner of the board as it lies in the clamp.
-// net: the pads the routed copper really joins (tracks, vias, filled zones), design: the net name in KiCad.
+// net: the pads the routed copper really joins (tracks, vias, filled zones), design: the net name in the layout.
 // bottom = true: the board lies with its bottom side up (turned over like a page, left and right change places).
 function readBoard(text, bottom) {
   const root = parseSexpr(text);
-  if (head(root) !== "kicad_pcb") throw new Error("This is not a .kicad_pcb file");
+  if (head(root) !== "kicad_pcb") throw new Error("This is a KiCad file, but not the board. Choose the file that ends with .kicad_pcb");
+  const altium = (child(root, "generator") || [])[1] === "altium";
   const segments = edgeSegmentsFrom(root);
   for (const fp of children(root, "footprint").concat(children(root, "module"))) {
     const at = child(fp, "at") || ["at", 0, 0], turn = num(at[3] || 0) || 0;
@@ -674,7 +914,7 @@ function readBoard(text, bottom) {
   if (pads.length < 2) throw new Error(count > 1 ? "Fewer than two pads on this side can be touched" : "Fewer than two pads on this side");
   if (pads.length > 400) throw new Error(`${pads.length} pads: at most 400`);
   const routing = { tracks: cop.tracks, vias: cop.vias, zones: cop.zones, layers: cop.layers, split: cop.split, merged: cop.merged, unfilled: cop.unfilled };
-  return { w, h, pads, other, left, routing, cop, outline: o.segments.map((s) => [s.a, s.b].map((q) => [+(bottom ? o.maxX - q.x : q.x - o.minX).toFixed(2), +(o.maxY - q.y).toFixed(2)])) };
+  return { w, h, pads, other, left, routing, cop, altium, planes: children(root, "property").filter((p) => altium && p[1] === "split plane").map((p) => p[2]), outline: o.segments.map((s) => [s.a, s.b].map((q) => [+(bottom ? o.maxX - q.x : q.x - o.minX).toFixed(2), +(o.maxY - q.y).toFixed(2)])) };
 }
 
 // What the results mean, in plain words. P: pads {name, net, x, y}; R: results [pad, pad, should connect, connects, 1 good 2 bad 3 skipped, reason]
