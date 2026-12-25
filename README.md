@@ -1,9 +1,14 @@
-# Bare Board Tester V2
+Bare Board Tester V2 – Automated PCB Testing Machine
 
-A bigger, fully 3D-printed version of our Auto-Clamp Dual Flying-Probe PCB Tester, for bare boards from **40 x 40 to 160 x 160 mm**: square, rectangular or round.
-Designed by **Sri Sanjai A** (ECE, Bannari Amman Institute of Technology). The first version was built by team Voltforge4 for Hardware Hackathon 4.0: [main project](https://github.com/SriSanjai01/Hardware_Hackathon4.0_Automated_PCB_Tester).
+Bare Board Tester V2 is an ESP32-based automated bare PCB testing machine designed to detect open circuits and short circuits on unpopulated printed circuit boards (PCBs).
 
-> **Status: design.** The parts are checked in CAD and the firmware ran in a simulation. Nothing has been printed or tested on real hardware yet.
+The project uses a dual flying-probe mechanism, servo-controlled positioning, automated electrical continuity testing, and a web-based dashboard to analyse PCB connections.
+
+Designed by Sri Sanjai A, Electronics and Communication Engineering, Bannari Amman Institute of Technology (BIT), Tamil Nadu, India.
+
+Technologies: ESP32, PCB Testing, Flying Probe Testing, Altium Designer, KiCad, 3D CAD, Servo Motors, Embedded Systems.
+
+Project status: Design and simulation. Physical fabrication and hardware validation are pending.
 
 **Website:** https://srisanjai01.github.io/Bare_board_Tester_V2/ : the 3D model, the dashboard (with a demo), a page that flashes the firmware over USB, a page that puts the machine together in 3D and a page that shows every wire step by step.
 
